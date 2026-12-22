@@ -160,7 +160,7 @@ The interface:
 - `src/components/agent-markdown.tsx` — replies, rendered by Streamdown
   (`streamdown/core`, without its own styling or controls). Tables are Fluid's
   `Table` in a `ScrollArea`, fenced code is `CodeBlock`, the rest is plain tags
-  styled by `.typeset`. Map to a Fluid component before writing markup. Images
+  styled by `.typeset`. A single line break shows as one. Map to a Fluid component before writing markup. Images
   are never loaded, since a job posting could use one to leak the chat.
 - `src/components/chat-row.tsx` — one turn in the chat: a picture, then
   16px text (set in `ChatText`). No names or times. Only the person's
