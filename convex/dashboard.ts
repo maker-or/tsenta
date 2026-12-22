@@ -124,7 +124,7 @@ export const load = action({
 			return [...totals.values()];
 		});
 
-		// What to call the person, from their default résumé. The résumé holds far
+		// What to call the person, from their default resume. The resume holds far
 		// more than that, so only the first name leaves this function. A greeting
 		// works without it, so a failure is no name rather than an error.
 		const firstName = section(async () => {

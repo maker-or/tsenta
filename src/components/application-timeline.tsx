@@ -28,9 +28,9 @@ const steps = [
 		"Identified key requirements",
 	],
 	[
-		"Tailor résumé summary",
-		"Tailoring the résumé summary",
-		"Updated the résumé summary",
+		"Tailor resume summary",
+		"Tailoring the resume summary",
+		"Updated the resume summary",
 	],
 	[
 		"Prioritize relevant skills",
@@ -44,7 +44,7 @@ const steps = [
 	],
 	salaryStep,
 	["Fill in your details", "Filling in your details", "Filled in your details"],
-	["Attach your résumé", "Attaching your résumé", "Attached your résumé"],
+	["Attach your resume", "Attaching your resume", "Attached your resume"],
 	[
 		"Submit application",
 		"Submitting your application",

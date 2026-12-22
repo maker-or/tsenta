@@ -109,7 +109,7 @@ export const getJob = action({
 	},
 });
 
-/** The résumé summary Tsenta scores jobs against, to explain a match. */
+/** The resume summary Tsenta scores jobs against, to explain a match. */
 export const getProfile = action({
 	args: caller,
 	handler: async (ctx, args) => {
