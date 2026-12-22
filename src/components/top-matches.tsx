@@ -1,11 +1,14 @@
 import { motion, useReducedMotion } from "motion/react";
 import { type ComponentProps, type MouseEvent, useState } from "react";
 import {
+	APPLY_ENABLED,
 	ApplicationButton,
 	isApplying,
 	type useApplications,
 } from "@/components/application-timeline";
-import { JOBS, MatchLogo } from "@/components/job-detail-panel";
+import { useDashboard, useJobs } from "@/components/dashboard-data";
+import { jobSubtitle, MatchLogo } from "@/components/job-detail-panel";
+import { LoadError } from "@/components/load-error";
 import { Button } from "@/components/ui/button";
 import {
 	Card,
@@ -15,6 +18,7 @@ import {
 	CardHeader,
 	CardTitle,
 } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
 import { fontWeights } from "@/lib/font-weight";
 import { typeClass, useSizeContext } from "@/lib/size-context";
 import { spring } from "@/lib/springs";
@@ -78,6 +82,8 @@ export function TopMatches({
 	applications: ReturnType<typeof useApplications>;
 }) {
 	const { size } = useSizeContext();
+	const { jobs: jobsPart, reload } = useDashboard();
+	const jobs = useJobs();
 	const {
 		selectedMatchId,
 		showTimeline,
@@ -98,16 +104,16 @@ export function TopMatches({
 			return next;
 		});
 	}
-	const remaining = JOBS.filter((job) => !passed.includes(job.id));
-	const candidates = browsing ? JOBS : JOBS.slice(0, end);
+	const remaining = jobs.filter((job) => !passed.includes(job.id));
+	const candidates = browsing ? jobs : jobs.slice(0, end);
 	const matches = candidates.filter((job) => !passed.includes(job.id));
-	const nextIndex = JOBS.findIndex(
+	const nextIndex = jobs.findIndex(
 		(job, index) => index >= end && !passed.includes(job.id),
 	);
 	function showMore(event: MouseEvent<HTMLButtonElement>) {
 		if (matches.length < dashboardLimit && nextIndex !== -1) {
 			if (event.detail > 0)
-				setChanges((prev) => ({ ...prev, [JOBS[nextIndex].id]: "enter" }));
+				setChanges((prev) => ({ ...prev, [jobs[nextIndex].id]: "enter" }));
 			setEnd(nextIndex + 1);
 		} else onBrowse();
 	}
@@ -134,13 +140,31 @@ export function TopMatches({
 					<Button
 						variant="primary"
 						size="default"
-						disabled={!available.length}
+						disabled={!APPLY_ENABLED || !available.length}
 						onClick={() => applyAll(available.map((job) => job.id))}
 					>
 						Apply all
 					</Button>
 				)}
 			</div>
+			{jobsPart.status === "loading" && (
+				<div aria-busy="true" className="flex flex-col gap-3 px-2.5 py-3">
+					<span className="sr-only">Loading matches</span>
+					{Array.from({ length: dashboardLimit }, (_, index) => (
+						// biome-ignore lint/suspicious/noArrayIndexKey: fixed placeholders.
+						<div key={index} className="flex h-14 items-center gap-3">
+							<Skeleton className="size-12 rounded-full" />
+							<div className="flex flex-1 flex-col gap-2">
+								<Skeleton className="h-4 w-1/2" />
+								<Skeleton className="h-3.5 w-1/3" />
+							</div>
+						</div>
+					))}
+				</div>
+			)}
+			{jobsPart.status === "error" && (
+				<LoadError message={jobsPart.message} onRetry={reload} />
+			)}
 			<CardGroup orientation="inline">
 				{rows.map((match) => {
 					const step = progress[match.id];
@@ -157,14 +181,14 @@ export function TopMatches({
 										: match.id,
 								)
 							}
-							label={`${match.title} in ${match.location}`}
+							label={`${match.title} at ${match.companyName}`}
 							className="pl-2.5 @max-[400px]:grid @max-[400px]:grid-cols-[auto_minmax(0,1fr)] @max-[400px]:gap-y-0 @max-[400px]:pb-3"
 						>
 							<MatchLogo job={match} />
 							<CardHeader>
 								<CardTitle>{match.title}</CardTitle>
 								<CardDescription className={typeClass("body", size)}>
-									{match.location}
+									{jobSubtitle(match)}
 								</CardDescription>
 							</CardHeader>
 							<CardFooter className="pr-2.5 @max-[400px]:col-start-2 @max-[400px]:ml-0">
@@ -188,8 +212,10 @@ export function TopMatches({
 					);
 				})}
 			</CardGroup>
-			{!remaining.length ? (
-				<p className="text-sm text-muted-foreground">No more jobs to show.</p>
+			{jobsPart.status !== "ready" ? null : !remaining.length ? (
+				<p className={cn(typeClass("body", size), "text-muted-foreground")}>
+					{jobs.length ? "No more jobs to show." : jobsPart.data.emptyMessage}
+				</p>
 			) : (
 				!browsing && (
 					<Button

@@ -57,6 +57,13 @@ const STEP_MS = 2400;
 const SETTLE_EASE = [0.23, 1, 0.32, 1] as const;
 export const finishedStep = steps.length;
 
+/**
+ * Off until applying goes through Tsenta with the user's recorded approval.
+ * The run below is a simulation: on real jobs it would claim an application was
+ * sent when none was.
+ */
+export const APPLY_ENABLED: boolean = false;
+
 export function ApplicationButton({
 	step,
 	onClick,
@@ -73,6 +80,7 @@ export function ApplicationButton({
 		<Button
 			variant="secondary"
 			size={fullWidth ? "default" : "compact"}
+			disabled={!APPLY_ENABLED}
 			onClick={onClick}
 			style={
 				applying

@@ -8,8 +8,9 @@ import {
 	useTransform,
 	wrap,
 } from "motion/react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { FlameMark, NotionMark, PurpleMark } from "@/components/company-marks";
+import { useDashboard } from "@/components/dashboard-data";
 import { fontWeights } from "@/lib/font-weight";
 import { useIcons } from "@/lib/icon-context";
 import { typeClass, useSizeContext } from "@/lib/size-context";
@@ -23,22 +24,46 @@ export interface MonthlySummaryStat {
 	interviews: number;
 }
 
-export const MONTHLY_STATS: readonly MonthlySummaryStat[] = [
-	{ month: "January", applications: 14, responses: 3, interviews: 1 },
-	{ month: "February", applications: 19, responses: 5, interviews: 2 },
-	{ month: "March", applications: 27, responses: 8, interviews: 4 },
-	{ month: "April", applications: 16, responses: 4, interviews: 2 },
-	{ month: "May", applications: 31, responses: 9, interviews: 5 },
-	{ month: "June", applications: 22, responses: 7, interviews: 3 },
-	{ month: "July", applications: 18, responses: 4, interviews: 1 },
-	{ month: "August", applications: 29, responses: 10, interviews: 4 },
-	{ month: "September", applications: 34, responses: 11, interviews: 5 },
-	{ month: "October", applications: 21, responses: 5, interviews: 2 },
-	{ month: "November", applications: 26, responses: 7, interviews: 3 },
-	{ month: "December", applications: 24, responses: 6, interviews: 3 },
-];
+const MONTHS_SHOWN = 12;
+const DEFAULT_MONTH_INDEX = MONTHS_SHOWN - 1;
 
-const DEFAULT_MONTH_INDEX = MONTHLY_STATS.length - 1;
+const monthName = (date: Date) =>
+	date.toLocaleString("en-US", { month: "long", timeZone: "UTC" });
+
+/** The last 12 months, oldest first, for the month names before counts load. */
+function placeholderStats(): MonthlySummaryStat[] {
+	const now = new Date();
+	return Array.from({ length: MONTHS_SHOWN }, (_, index) => ({
+		month: monthName(
+			new Date(
+				Date.UTC(
+					now.getUTCFullYear(),
+					now.getUTCMonth() - DEFAULT_MONTH_INDEX + index,
+					1,
+				),
+			),
+		),
+		applications: 0,
+		responses: 0,
+		interviews: 0,
+	}));
+}
+
+function useMonthlyStats() {
+	const { months } = useDashboard();
+	const [placeholder] = useState(placeholderStats);
+	const data = months.status === "ready" ? months.data : null;
+	const stats = useMemo(
+		() =>
+			data?.map((row) => ({
+				...row,
+				month: monthName(new Date(`${row.month}-01T00:00:00Z`)),
+			})) ?? placeholder,
+		[data, placeholder],
+	);
+	return { stats, status: months.status };
+}
+
 const COUNT_FORMAT = { minimumIntegerDigits: 2 };
 const DRAG_STEP_PX = 5;
 const WHEEL_STEP_THRESHOLD = 18;
@@ -96,16 +121,16 @@ function InterviewsIcon({ className }: { className?: string }) {
 	);
 }
 
-const monthIndexOf = (step: number) => wrap(0, MONTHLY_STATS.length, step);
-// Repeat January so the reel can cross December in either direction.
-const REEL_MONTHS = [...MONTHLY_STATS, MONTHLY_STATS[0]];
+const monthIndexOf = (step: number) => wrap(0, MONTHS_SHOWN, step);
 
 function MonthlyCount({
+	stats,
 	metric,
 	value,
 	y,
 	className,
 }: {
+	stats: readonly MonthlySummaryStat[];
 	metric: "responses" | "interviews";
 	value: number;
 	y: MotionValue<string>;
@@ -125,7 +150,8 @@ function MonthlyCount({
 				className="absolute inset-0"
 				style={{ y }}
 			>
-				{REEL_MONTHS.map((month, index) => (
+				{/* Repeat the first month so the reel can cross the ends. */}
+				{[...stats, stats[0]].map((month, index) => (
 					<span
 						key={index === 0 ? "start" : month.month}
 						className="block h-full"
@@ -139,9 +165,8 @@ function MonthlyCount({
 }
 
 // Cascading ~2s reveal on mount/refresh so users see metrics load in left-to-right.
+// Counts also wait for the real numbers, however long those take.
 const LOAD_RESOLVE_MS = [1800, 1980, 2160] as const;
-export const SUMMARY_LOAD_COMPLETE_MS =
-	LOAD_RESOLVE_MS[LOAD_RESOLVE_MS.length - 1];
 const SHIMMER_DELAY_MS = [0, 180, 360] as const;
 const DIGIT_SLOT_STYLE = (delayMs: number, reducedMotion: boolean) => ({
 	backgroundImage:
@@ -151,6 +176,16 @@ const DIGIT_SLOT_STYLE = (delayMs: number, reducedMotion: boolean) => ({
 		? "none"
 		: `shimmer 1.35s ease-in-out ${delayMs}ms infinite`,
 });
+
+// Shown when counts fail to load: a zero would be a false claim.
+function UnknownCount() {
+	return (
+		<>
+			<span aria-hidden="true">––</span>
+			<span className="sr-only">an unknown number of</span>
+		</>
+	);
+}
 
 function MetricCountSlot({
 	ready,
@@ -268,7 +303,10 @@ export function MonthlySummary() {
 
 	const ChevronDownIcon = icons["chevron-down"];
 	const ChevronsUpDownIcon = icons["chevrons-up-down"];
-	const current = MONTHLY_STATS[monthIndex];
+	const { stats, status } = useMonthlyStats();
+	const current = stats[monthIndex];
+	const failed = status === "error";
+	const revealed = status === "loading" ? 0 : loadedCount;
 	const showActiveCue = isHovered || isDragging;
 
 	const stepMonth = (delta: 1 | -1) => {
@@ -364,11 +402,11 @@ export function MonthlySummary() {
 
 	return (
 		<p
-			aria-busy={loadedCount < LOAD_RESOLVE_MS.length}
+			aria-busy={revealed < LOAD_RESOLVE_MS.length}
 			className={cn(typeClass("display", size), "text-muted-foreground")}
 			style={{ fontVariationSettings: fontWeights.normal }}
 		>
-			{loadedCount < LOAD_RESOLVE_MS.length && (
+			{revealed < LOAD_RESOLVE_MS.length && (
 				<span className="sr-only">Loading monthly summary</span>
 			)}
 			In{" "}
@@ -480,47 +518,61 @@ export function MonthlySummary() {
 				</span>
 			</span>{" "}
 			<MetricCountSlot
-				ready={loadedCount >= 1}
+				ready={revealed >= 1}
 				delayMs={SHIMMER_DELAY_MS[0]}
 				reducedMotion={prefersReducedMotion ?? false}
 				className="text-blue-500"
 			>
-				<NumberFlow
-					value={current.applications}
-					format={COUNT_FORMAT}
-					className="text-blue-500 tabular-nums"
-					style={{ fontVariationSettings: fontWeights.semibold }}
-				/>
+				{failed ? (
+					<UnknownCount />
+				) : (
+					<NumberFlow
+						value={current.applications}
+						format={COUNT_FORMAT}
+						className="text-blue-500 tabular-nums"
+						style={{ fontVariationSettings: fontWeights.semibold }}
+					/>
+				)}
 			</MetricCountSlot>{" "}
 			applications, landing{" "}
 			<ResponseIcon className="inline-flex h-[0.95em] w-auto align-middle text-green-500" />{" "}
 			<MetricCountSlot
-				ready={loadedCount >= 2}
+				ready={revealed >= 2}
 				delayMs={SHIMMER_DELAY_MS[1]}
 				reducedMotion={prefersReducedMotion ?? false}
 				className="text-green-500"
 			>
-				<MonthlyCount
-					metric="responses"
-					value={current.responses}
-					y={reelY}
-					className="text-green-500"
-				/>
+				{failed ? (
+					<UnknownCount />
+				) : (
+					<MonthlyCount
+						stats={stats}
+						metric="responses"
+						value={current.responses}
+						y={reelY}
+						className="text-green-500"
+					/>
+				)}
 			</MetricCountSlot>{" "}
 			responses and{" "}
 			<InterviewsIcon className="inline-flex h-[1.05em] w-auto align-middle text-violet-500" />{" "}
 			<MetricCountSlot
-				ready={loadedCount >= 3}
+				ready={revealed >= 3}
 				delayMs={SHIMMER_DELAY_MS[2]}
 				reducedMotion={prefersReducedMotion ?? false}
 				className="text-violet-500"
 			>
-				<MonthlyCount
-					metric="interviews"
-					value={current.interviews}
-					y={reelY}
-					className="text-violet-500"
-				/>
+				{failed ? (
+					<UnknownCount />
+				) : (
+					<MonthlyCount
+						stats={stats}
+						metric="interviews"
+						value={current.interviews}
+						y={reelY}
+						className="text-violet-500"
+					/>
+				)}
 			</MetricCountSlot>{" "}
 			interviews
 		</p>

@@ -2,10 +2,11 @@
 
 Read `AGENTS.md` first. It is the source of truth for this repo. Short version:
 
-1. **This is a visual exploration project**: one screen (`src/routes/index.tsx`)
-   replicating the user's reference image one to one inside a Fluid
-   Functionalism shell (sidebar + inset, nothing else). No backend, API,
-   auth, or database, and no extra sections without being asked.
+1. **This is becoming a real product**: a chat-first career agent on the
+   Tsenta API, built from an earlier visual exploration whose design stays.
+   Backend is Convex (`convex/`). Tsenta tokens are always encrypted at rest and
+   never reach the browser. Applying stays off until it checks the user's
+   recorded approval on the server. No extra sections without being asked.
 2. **Every UI component comes from Fluid Functionalism** (Base UI flavor,
    https://www.fluidfunctionalism.com). Do not hand-roll interactive UI and
    do not install any other component library (stock shadcn, Radix wrappers,
@@ -29,3 +30,24 @@ Read `AGENTS.md` first. It is the source of truth for this repo. Short version:
    shows only Fluid UI.
 
 Full details, install commands, file map, and workflow: `AGENTS.md`.
+
+<!-- BEGIN:convex-agent-rules -->
+
+## This is NOT the Convex you know
+
+<!-- prettier-ignore -->
+This version of Convex may differ from your training data: APIs, conventions and
+recommended components may all have changed. Before writing any Convex code,
+read `node_modules/convex/docs/what-to-use-when.md` first, then the relevant
+guide in `node_modules/convex/docs/`. They match the installed version.
+
+<!-- prettier-ignore -->
+If your user has no Convex account, `npx convex dev` runs a backend on this
+machine only. To put the app online without an account, follow
+`node_modules/convex/docs/auth.md`.
+
+`npx convex dev` adds this block back if it's removed, so commit it with your
+work.
+
+<!-- To turn this off, run npx convex ai-files disable. -->
+<!-- END:convex-agent-rules -->

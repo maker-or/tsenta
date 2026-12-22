@@ -1,3 +1,4 @@
+import { useAction } from "convex/react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useEffect, useState } from "react";
 import {
@@ -7,12 +8,13 @@ import {
 	CompletedMark,
 	finishedStep,
 } from "@/components/application-timeline";
-import { FlameMark, NotionMark, PurpleMark } from "@/components/company-marks";
+import { type JobMatch, useJobs } from "@/components/dashboard-data";
 import {
 	BriefcaseDuotone,
 	LevelDuotone,
 	MapPinDuotone,
 } from "@/components/duotone-icons";
+import { errorMessage, useSession } from "@/components/session";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -23,132 +25,13 @@ import {
 	CardHeader,
 	CardTitle,
 } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
 import { fontWeights } from "@/lib/font-weight";
 import { useIcons } from "@/lib/icon-context";
 import { typeClass, useSizeContext } from "@/lib/size-context";
 import { spring } from "@/lib/springs";
 import { cn } from "@/lib/utils";
-
-export interface JobMatch {
-	Mark: typeof PurpleMark;
-	profileMatch: number;
-	id: string;
-	title: string;
-	location: string;
-	companyType: string;
-	companySize: string;
-	jobType: string;
-	level: string;
-	workMode: string;
-	summary: string;
-	responsibilities: readonly string[];
-	requirements: readonly string[];
-}
-
-const DEFAULT_JD = {
-	summary:
-		"We are looking for a Senior Visual Designer to shape the visual language across our core product surfaces, brand campaigns, and design system. You will partner closely with product designers, engineers, and marketing leads to turn complex workflows into clear, expressive interfaces.",
-	responsibilities: [
-		"Lead visual direction for key product launches, marketing pages, and editorial storytelling.",
-		"Evolve our typography, color, iconography, and motion standards across web and mobile.",
-		"Produce high-fidelity mockups, interactive prototypes, and art-directed product visuals.",
-		"Collaborate with engineering in design reviews to maintain craft down to the final pixel.",
-	],
-	requirements: [
-		"5+ years of experience in visual, brand, or product design with a strong portfolio.",
-		"Deep command of layout, typography, grid systems, and contemporary UI craft.",
-		"Fluency in Figma and comfort working alongside design systems and component libraries.",
-		"Clear written and verbal communication when presenting creative rationale.",
-	],
-} as const;
-
-const initialMatches: readonly JobMatch[] = [
-	{
-		id: "match-1",
-		profileMatch: 20,
-		Mark: PurpleMark,
-		title: "Senior Visual Designer",
-		location: "Chennai, IN",
-		companyType: "Private",
-		companySize: "10,001+",
-		jobType: "Fulltime",
-		level: "Experienced",
-		workMode: "Hybrid",
-		...DEFAULT_JD,
-	},
-	{
-		id: "match-2",
-		profileMatch: 54,
-		Mark: FlameMark,
-		title: "Product Designer",
-		location: "Bengaluru, IN",
-		companyType: "Private",
-		companySize: "10,001+",
-		jobType: "Fulltime",
-		level: "Experienced",
-		workMode: "Hybrid",
-		...DEFAULT_JD,
-	},
-	{
-		id: "match-3",
-		profileMatch: 79,
-		Mark: NotionMark,
-		title: "Brand Designer",
-		location: "Mumbai, IN",
-		companyType: "Private",
-		companySize: "10,001+",
-		jobType: "Fulltime",
-		level: "Experienced",
-		workMode: "Hybrid",
-		...DEFAULT_JD,
-	},
-];
-
-export const JOBS: readonly JobMatch[] = [
-	...initialMatches,
-	{
-		...initialMatches[0],
-		id: "match-4",
-		title: "Visual Designer",
-		location: "Hyderabad, IN",
-		profileMatch: 84,
-	},
-	{
-		...initialMatches[1],
-		id: "match-5",
-		title: "Design Systems Designer",
-		location: "Pune, IN",
-		profileMatch: 72,
-	},
-	{
-		...initialMatches[2],
-		id: "match-6",
-		title: "Product Illustrator",
-		location: "Delhi, IN",
-		profileMatch: 63,
-	},
-	{
-		...initialMatches[0],
-		id: "match-7",
-		title: "Brand Designer",
-		location: "Bengaluru, IN",
-		profileMatch: 81,
-	},
-	{
-		...initialMatches[1],
-		id: "match-8",
-		title: "Interaction Designer",
-		location: "Mumbai, IN",
-		profileMatch: 68,
-	},
-	{
-		...initialMatches[2],
-		id: "match-9",
-		title: "Senior Product Designer",
-		location: "Chennai, IN",
-		profileMatch: 89,
-	},
-];
+import { api } from "../../convex/_generated/api";
 
 export function MatchLogo({
 	job,
@@ -157,19 +40,21 @@ export function MatchLogo({
 	job: JobMatch;
 	className?: string;
 }) {
-	const score = job.profileMatch;
+	const score = job.matchScore;
 	return (
 		<span
 			role="img"
-			aria-label={`${score}% profile match`}
+			aria-label={score === null ? job.companyName : `${score}% profile match`}
 			className={cn(
 				"relative grid size-12 shrink-0 place-items-center",
 				className,
-				score >= 75
-					? "text-green-500"
-					: score >= 50
-						? "text-yellow-500"
-						: "text-red-500",
+				score === null
+					? "text-muted-foreground"
+					: score >= 75
+						? "text-green-500"
+						: score >= 50
+							? "text-yellow-500"
+							: "text-red-500",
 			)}
 		>
 			<svg
@@ -180,7 +65,7 @@ export function MatchLogo({
 			>
 				<g stroke="currentColor" strokeLinecap="round" strokeWidth="4.5">
 					<circle cx="20" cy="20" r="17.5" strokeOpacity={0.2} />
-					{score > 0 && (
+					{score !== null && score > 0 && (
 						<circle
 							cx="20"
 							cy="20"
@@ -191,37 +76,95 @@ export function MatchLogo({
 					)}
 				</g>
 			</svg>
-			<job.Mark className="h-[44%] w-auto text-foreground/75" />
+			<span
+				aria-hidden="true"
+				className="text-base text-foreground/75"
+				style={{ fontVariationSettings: fontWeights.semibold }}
+			>
+				{Array.from(job.companyName)[0]?.toUpperCase()}
+			</span>
 		</span>
 	);
 }
 
-function LinkedInSquareIcon({ className }: { className?: string }) {
+/** "Acme · Austin, TX", or just the company when no place is listed. */
+export function jobSubtitle(job: JobMatch) {
+	return [job.companyName, job.location].filter(Boolean).join(" · ");
+}
+
+function JobFact({
+	Icon,
+	label,
+	value,
+}: {
+	Icon: typeof BriefcaseDuotone;
+	label: string;
+	value: string | null;
+}) {
+	if (!value) return null;
 	return (
-		<svg
-			viewBox="0 0 16 16"
-			fill="none"
-			className={className}
-			aria-hidden="true"
+		<>
+			<dt className="flex items-center gap-2 text-muted-foreground">
+				<Icon size={15} className="shrink-0" />
+				<span>{label}</span>
+			</dt>
+			<dd className="text-foreground">{value}</dd>
+		</>
+	);
+}
+
+// The match list has no description, so it is read when a job is opened.
+function JobDescription({ jobId }: { jobId: string }) {
+	const { size } = useSizeContext();
+	const { token } = useSession();
+	const loadDescription = useAction(api.dashboard.jobDescription);
+	const [text, setText] = useState<string | null>(null);
+	const [loading, setLoading] = useState(true);
+
+	useEffect(() => {
+		let current = true;
+		setLoading(true);
+		loadDescription({ sessionToken: token, jobId })
+			.then((description) => description ?? "This posting has no description.")
+			.catch(errorMessage)
+			.then((next) => {
+				if (!current) return;
+				setText(next);
+				setLoading(false);
+			});
+		return () => {
+			current = false;
+		};
+	}, [loadDescription, token, jobId]);
+
+	return (
+		<section
+			aria-busy={loading}
+			className="mt-7 flex flex-col gap-1.5 border-t border-border/60 pt-6 pb-4"
 		>
-			<rect
-				x="2"
-				y="2"
-				width="12"
-				height="12"
-				rx="2.5"
-				stroke="currentColor"
-				strokeWidth="1.4"
-			/>
-			<circle cx="5.4" cy="5.6" r="0.8" fill="currentColor" />
-			<path
-				d="M5.4 7.4v4.1M8 11.5V7.4m0 1.4c.3-.8 1-1.4 1.9-1.4 1 0 1.6.7 1.6 1.8v2.3"
-				stroke="currentColor"
-				strokeWidth="1.4"
-				strokeLinecap="round"
-				strokeLinejoin="round"
-			/>
-		</svg>
+			<h3
+				className={cn(typeClass("subtitle", size), "text-foreground")}
+				style={{ fontVariationSettings: fontWeights.semibold }}
+			>
+				About the role
+			</h3>
+			{loading ? (
+				<div className="flex flex-col gap-2 pt-1">
+					<Skeleton className="h-4 w-full" />
+					<Skeleton className="h-4 w-11/12" />
+					<Skeleton className="h-4 w-3/4" />
+				</div>
+			) : (
+				<p
+					className={cn(
+						typeClass("body", size),
+						"whitespace-pre-line break-words leading-relaxed text-muted-foreground",
+					)}
+				>
+					{text}
+				</p>
+			)}
+		</section>
 	);
 }
 
@@ -251,6 +194,7 @@ export function JobDetailPanel({
 	const { size } = useSizeContext();
 	const icons = useIcons();
 	const reduceMotion = useReducedMotion() ?? false;
+	const jobs = useJobs();
 	const GlobeIcon = icons.globe;
 	const BackIcon = icons["arrow-left"];
 	const CloseIcon = icons.x;
@@ -356,7 +300,7 @@ export function JobDetailPanel({
 											"truncate text-muted-foreground",
 										)}
 									>
-										{match.location}
+										{jobSubtitle(match)}
 									</p>
 								</div>
 							</div>
@@ -368,12 +312,14 @@ export function JobDetailPanel({
 											key="success"
 											match={match}
 											salary={review.salary}
-											suggestions={JOBS.filter(
-												(job) =>
-													job.id !== match.id &&
-													!passed.includes(job.id) &&
-													progress[job.id] === undefined,
-											).slice(0, 2)}
+											suggestions={jobs
+												.filter(
+													(job) =>
+														job.id !== match.id &&
+														!passed.includes(job.id) &&
+														progress[job.id] === undefined,
+												)
+												.slice(0, 2)}
 											onSelect={onSelect}
 											onApply={onApply}
 										/>
@@ -388,36 +334,36 @@ export function JobDetailPanel({
 							) : (
 								<>
 									<div className="mt-5 flex flex-wrap items-center gap-2">
-										<Badge
-											variant="solid"
-											color="gray"
-											className="text-muted-foreground"
-										>
-											{match.companyType}
-										</Badge>
-										<Badge
-											variant="solid"
-											color="gray"
-											className="text-muted-foreground"
-										>
-											{match.companySize}
-										</Badge>
-										<Badge
-											variant="solid"
-											color="gray"
-											aria-label="Company website"
-											className="px-2 text-muted-foreground"
-										>
-											<GlobeIcon size={14} strokeWidth={1.6} />
-										</Badge>
-										<Badge
-											variant="solid"
-											color="gray"
-											aria-label="Company LinkedIn"
-											className="px-2 text-muted-foreground"
-										>
-											<LinkedInSquareIcon className="size-3.5" />
-										</Badge>
+										{[match.companyType, match.companySize].map(
+											(fact) =>
+												fact && (
+													<Badge
+														key={fact}
+														variant="solid"
+														color="gray"
+														className="text-muted-foreground"
+													>
+														{fact}
+													</Badge>
+												),
+										)}
+										{match.url && (
+											<Button
+												size="compact"
+												variant="ghost"
+												leadingIcon={GlobeIcon}
+												render={
+													// biome-ignore lint/a11y/useAnchorContent: Button puts its label inside.
+													<a
+														href={match.url}
+														target="_blank"
+														rel="noopener noreferrer"
+													/>
+												}
+											>
+												View posting
+											</Button>
+										)}
 									</div>
 
 									<dl
@@ -426,93 +372,24 @@ export function JobDetailPanel({
 											"mt-7 grid grid-cols-[112px_1fr] items-center gap-x-4 gap-y-3",
 										)}
 									>
-										<dt className="flex items-center gap-2 text-muted-foreground">
-											<BriefcaseDuotone size={15} className="shrink-0" />
-											<span>Type</span>
-										</dt>
-										<dd className="text-foreground">{match.jobType}</dd>
-
-										<dt className="flex items-center gap-2 text-muted-foreground">
-											<LevelDuotone size={15} className="shrink-0" />
-											<span>Level</span>
-										</dt>
-										<dd className="text-foreground">{match.level}</dd>
-
-										<dt className="flex items-center gap-2 text-muted-foreground">
-											<MapPinDuotone size={15} className="shrink-0" />
-											<span>Location</span>
-										</dt>
-										<dd className="text-foreground">{match.workMode}</dd>
+										<JobFact
+											Icon={BriefcaseDuotone}
+											label="Type"
+											value={match.employmentType}
+										/>
+										<JobFact
+											Icon={LevelDuotone}
+											label="Level"
+											value={match.level}
+										/>
+										<JobFact
+											Icon={MapPinDuotone}
+											label="Workplace"
+											value={match.workplaceType}
+										/>
 									</dl>
 
-									<div className="mt-7 flex flex-col gap-5 border-t border-border/60 pt-6 pb-4">
-										<section className="flex flex-col gap-1.5">
-											<h3
-												className={cn(
-													typeClass("subtitle", size),
-													"text-foreground",
-												)}
-												style={{ fontVariationSettings: fontWeights.semibold }}
-											>
-												About the role
-											</h3>
-											<p
-												className={cn(
-													typeClass("body", size),
-													"leading-relaxed text-muted-foreground",
-												)}
-											>
-												{match.summary.replace(
-													"Senior Visual Designer",
-													match.title,
-												)}
-											</p>
-										</section>
-
-										<section className="flex flex-col gap-1.5">
-											<h3
-												className={cn(
-													typeClass("subtitle", size),
-													"text-foreground",
-												)}
-												style={{ fontVariationSettings: fontWeights.semibold }}
-											>
-												What you’ll do
-											</h3>
-											<ul
-												className={cn(
-													typeClass("body", size),
-													"flex list-disc flex-col gap-1.5 pl-4 leading-relaxed text-muted-foreground",
-												)}
-											>
-												{match.responsibilities.map((item) => (
-													<li key={item}>{item}</li>
-												))}
-											</ul>
-										</section>
-
-										<section className="flex flex-col gap-1.5">
-											<h3
-												className={cn(
-													typeClass("subtitle", size),
-													"text-foreground",
-												)}
-												style={{ fontVariationSettings: fontWeights.semibold }}
-											>
-												What we’re looking for
-											</h3>
-											<ul
-												className={cn(
-													typeClass("body", size),
-													"flex list-disc flex-col gap-1.5 pl-4 leading-relaxed text-muted-foreground",
-												)}
-											>
-												{match.requirements.map((item) => (
-													<li key={item}>{item}</li>
-												))}
-											</ul>
-										</section>
-									</div>
+									<JobDescription jobId={match.id} />
 								</>
 							)}
 						</div>
@@ -643,8 +520,8 @@ function ApplicationSuccess({
 					<dl className="pt-6 grid w-full grid-cols-[auto_1fr] gap-x-3 gap-y-2 text-left text-sm [&_dt]:text-muted-foreground [&_dd]:text-right">
 						<dt>Role</dt>
 						<dd>{match.title}</dd>
-						<dt>Location</dt>
-						<dd>{match.location}</dd>
+						<dt>Company</dt>
+						<dd>{match.companyName}</dd>
 						{salary !== undefined && (
 							<>
 								<dt>Expected salary</dt>
@@ -667,13 +544,13 @@ function ApplicationSuccess({
 							<Card
 								key={job.id}
 								onClick={() => onSelect(job.id)}
-								label={`View ${job.title} in ${job.location}`}
+								label={`View ${job.title} at ${job.companyName}`}
 								className="px-1"
 							>
 								<MatchLogo job={job} className="size-11" />
 								<CardHeader>
 									<CardTitle>{job.title}</CardTitle>
-									<CardDescription>{job.location}</CardDescription>
+									<CardDescription>{jobSubtitle(job)}</CardDescription>
 								</CardHeader>
 								<CardFooter>
 									<ApplicationButton onClick={() => onApply(job.id)} />
