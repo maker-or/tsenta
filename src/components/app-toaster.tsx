@@ -1,8 +1,7 @@
 "use client";
 
-import { type CSSProperties, useEffect, useRef, useState } from "react";
+import { type CSSProperties, useEffect, useState } from "react";
 import { Toaster, toast } from "sonner";
-import { SUMMARY_LOAD_COMPLETE_MS } from "@/components/monthly-summary";
 import { useTheme } from "@/components/theme-provider";
 import { Elevated } from "@/lib/elevated";
 import { fontWeights } from "@/lib/font-weight";
@@ -77,28 +76,16 @@ function RefreshStatusToast({
 	);
 }
 
+/** Tell the user fresh data arrived. `loadedAt` is when it did. */
+export function showRefreshToast(loadedAt: number) {
+	toast.custom(
+		(id) => <RefreshStatusToast toastId={id} startedAt={loadedAt} />,
+		{ id: REFRESH_TOAST_ID, duration: REFRESH_TOAST_DURATION_MS },
+	);
+}
+
 export function AppToaster() {
 	const { resolvedTheme } = useTheme();
-	const startedAtRef = useRef<number | null>(null);
-
-	useEffect(() => {
-		if (startedAtRef.current === null) {
-			startedAtRef.current = Date.now();
-		}
-		const startedAt = startedAtRef.current;
-
-		const timer = window.setTimeout(() => {
-			toast.custom(
-				(id) => <RefreshStatusToast toastId={id} startedAt={startedAt} />,
-				{
-					id: REFRESH_TOAST_ID,
-					duration: REFRESH_TOAST_DURATION_MS,
-				},
-			);
-		}, SUMMARY_LOAD_COMPLETE_MS);
-
-		return () => window.clearTimeout(timer);
-	}, []);
 
 	return (
 		<Toaster

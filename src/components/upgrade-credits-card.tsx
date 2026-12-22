@@ -7,7 +7,7 @@ import { typeClass, useSizeContext } from "@/lib/size-context";
 import { cn } from "@/lib/utils";
 
 interface UpgradeCreditsCardProps {
-	count?: number;
+	count: number;
 	onUpgrade?: () => void;
 	className?: string;
 }
@@ -19,7 +19,7 @@ const UPGRADE_BUTTON_STYLE = {
 } as CSSProperties;
 
 export function UpgradeCreditsCard({
-	count = 25,
+	count,
 	onUpgrade,
 	className,
 }: UpgradeCreditsCardProps) {

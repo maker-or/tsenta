@@ -1,0 +1,90 @@
+import { Link, useLocation } from "@tanstack/react-router";
+import { useDashboard } from "@/components/dashboard-data";
+import { TsentaLogo } from "@/components/tsenta-logo";
+import {
+	Sidebar,
+	SidebarContent,
+	SidebarFooter,
+	SidebarGroup,
+	SidebarGroupContent,
+	SidebarHeader,
+	SidebarMenu,
+	SidebarMenuButton,
+	SidebarMenuItem,
+} from "@/components/ui/sidebar";
+import { UpgradeCreditsCard } from "@/components/upgrade-credits-card";
+import { type IconName, useIcons } from "@/lib/icon-context";
+
+const NAV_ITEMS = [
+	{ label: "Dashboard", icon: "home" },
+	{ label: "Agent", icon: "brain" },
+	{ label: "Browse jobs", icon: "search" },
+	{ label: "Auto Apply", icon: "rocket" },
+	{ label: "Tracker", icon: "square-library" },
+	{ label: "Networking", icon: "users" },
+	{ label: "Profile", icon: "user" },
+	{ label: "Interview", icon: "message-circle" },
+] as const satisfies readonly { label: string; icon: IconName }[];
+
+export type NavLabel = (typeof NAV_ITEMS)[number]["label"];
+/** The tabs of the home route, kept in its `tab` search param. */
+export type HomeTab = Exclude<NavLabel, "Dashboard" | "Agent">;
+
+export function asHomeTab(value: unknown): HomeTab | undefined {
+	const label = NAV_ITEMS.find((item) => item.label === value)?.label;
+	return label === "Dashboard" || label === "Agent" ? undefined : label;
+}
+
+function navLink(label: NavLabel) {
+	// The button puts the icon and label inside the link.
+	if (label === "Agent") return <Link to="/agent" />;
+	return <Link to="/" search={label === "Dashboard" ? {} : { tab: label }} />;
+}
+
+export function AppSidebar() {
+	const { pathname, search } = useLocation();
+	const active: NavLabel =
+		pathname === "/agent" ? "Agent" : (asHomeTab(search.tab) ?? "Dashboard");
+	const icons = useIcons();
+	const { balance } = useDashboard();
+
+	return (
+		<Sidebar bordered={false} className="bg-surface-1">
+			<div
+				aria-hidden="true"
+				className="pointer-events-none absolute inset-y-0 right-0 w-px"
+				style={{
+					background:
+						"linear-gradient(180deg, transparent 0%, transparent 36%, var(--border) 50%, transparent 64%, transparent 100%)",
+				}}
+			/>
+			<SidebarHeader className="px-4 pt-1.5 pb-2">
+				<TsentaLogo className="h-11 self-start" />
+			</SidebarHeader>
+			<SidebarContent>
+				<SidebarGroup className="pt-8">
+					<SidebarGroupContent>
+						<SidebarMenu>
+							{NAV_ITEMS.map(({ label, icon }) => (
+								<SidebarMenuItem key={label}>
+									<SidebarMenuButton
+										icon={icons[icon]}
+										isActive={active === label}
+										render={navLink(label)}
+									>
+										{label}
+									</SidebarMenuButton>
+								</SidebarMenuItem>
+							))}
+						</SidebarMenu>
+					</SidebarGroupContent>
+				</SidebarGroup>
+			</SidebarContent>
+			<SidebarFooter className="p-4">
+				{balance.status === "ready" && balance.data !== null && (
+					<UpgradeCreditsCard count={balance.data} />
+				)}
+			</SidebarFooter>
+		</Sidebar>
+	);
+}

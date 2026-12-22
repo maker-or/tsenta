@@ -133,11 +133,11 @@ export function GoldCoin({
 }
 
 interface CoinBadgeProps {
-	count?: number;
+	count: number;
 	className?: string;
 }
 
-export function CoinBadge({ count = 25, className }: CoinBadgeProps) {
+export function CoinBadge({ count, className }: CoinBadgeProps) {
 	const { size } = useSizeContext();
 	const prefersReducedMotion = useReducedMotion();
 	const [flipCount, setFlipCount] = useState(0);

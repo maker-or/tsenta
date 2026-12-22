@@ -2,16 +2,16 @@
 
 ## What this project is
 
-`tsenta` is a **visual exploration project**. It is not a product backend, not
-an API, and not an auth system. Its purpose is one screen: replicate the
-reference layout (user-supplied image) one to one, nothing more.
+`tsenta` started as a visual exploration and is now becoming a real product: a
+chat-first career agent on the Tsenta API. The visual design is the direction
+to keep. The backend is Convex. The chat agent runs in `agent/` and its
+interface is at `/agent`. Its empty state is a placeholder: the user will
+describe the real one, so don't design it unasked.
 
 - App shell: Fluid Functionalism `Sidebar` + `SidebarInset`, no topbar.
-- Home screen (`src/routes/index.tsx`): only what the reference image shows —
-  an empty sidebar rail with a gradient media card at its foot, a
-  display-size narrative with colored figures over a placeholder surface
-  card, and a "Top matches" rail with a yellow-dot 25 badge. Do not add
-  sections, controls, or copy beyond the reference without being asked.
+- Home screen (`src/routes/_app/index.tsx`): monthly summary, composer, top matches, and
+  applications, on real Tsenta data. Keep the summary's timed shimmer. Do not
+  add sections, controls, or copy without being asked.
 
 ## The one rule: Fluid Functionalism is the only UI library
 
@@ -82,13 +82,88 @@ component follows.
 | Shape / corners | `pill` (via `FluidProvider shape="pill"`) |
 | Size step | `default` (36px controls; compact is 28px) |
 | Icons | Fluid Functionalism icons (`icons={fluidIcons}`) |
-| Font | Allo only (`allo-font` npm package, imported in `src/styles.css`): variable `wght` 100–900 + `opsz` 9–32 + `ROND`, so labels change weight without changing width. `--font-sans` and `--font-mono` are both `"Allo"` — do not add another font. Per user decision the weight tokens in `src/lib/font-weight.ts` sit heavier and rounder than registry defaults (normal 560 / semibold 720 / bold 880, all `ROND` 100) — a Fluid `--overwrite` reinstall reverts them, so reapply |
+| Font | Allo only (`allo-font` npm package, imported in `src/styles.css`): variable `wght` 100–900 + `opsz` 9–32 + `ROND`, so labels change weight without changing width. `--font-sans` and `--font-mono` are both `"Allo"` — do not add another font. Per user decision the weight tokens in `src/lib/font-weight.ts` sit heavier and rounder than registry defaults (normal 560 / semibold 720 / bold 880, all `ROND` 100) — a Fluid `--overwrite` reinstall reverts them, so reapply (the `.typeset` weights in `src/styles.css` match them too) |
 | Surfaces | The library's own ladder, nothing ad-hoc: page = `surface-1` (body in `styles.css`), sunken = `surface-2`, raised = `surface-3`–`8` paired with `shadow-surface-N`. Popups get their level from `Elevated`/substrate context (offset 2 popover/select, 4 dialog) via `SurfaceProvider` — never hard-code grays, whites, or shadows for a container |
 | Motion | Fluid hover + springs from `motion`; reduced motion follows the OS |
 
 If you change the accent, change it in exactly one place:
 `style={{ "--fluid-accent": "#535151" }}` on `<html>` in
 `src/routes/__root.tsx`.
+
+## Backend: Convex + Tsenta
+
+Tsenta (https://tsenta.com/agents.md) is the source of truth for jobs,
+applications, and the coin balance. Convex holds sign-in, encrypted
+credentials, and later the agent's conversations. Do not copy Tsenta data into
+Convex tables without a reason to.
+
+- `convex/auth.ts` — sign-in with Tsenta's emailed 6-digit code, sessions,
+  `requireUser`. Every public function takes `sessionToken` and checks it.
+- `convex/lib/tsenta.ts` — the only file that calls Tsenta. Refreshes the
+  hourly access token. Its `ReadTool` list is read-only on purpose.
+- `convex/lib/crypto.ts` — AES-256-GCM. Tsenta access token, refresh token, and
+  client id are always stored encrypted; the browser never receives them.
+  Session tokens are stored as SHA-256 hashes.
+- `convex/dashboard.ts` — live reads for the dashboard, one result per section
+  so one failure doesn't blank the page.
+- `src/components/session.tsx`, `sign-in.tsx`, `dashboard-data.tsx` — the client
+  side of the above.
+
+Rules:
+
+- Never log or return tokens, codes, or raw Tsenta responses. Log field names.
+- Applications are real. Applying needs the person's recorded yes for that
+  exact job, checked on the server and not only in a prompt. Until that exists,
+  `APPLY_ENABLED` in `application-timeline.tsx` stays `false`.
+- Never show a failed or missing number as zero.
+
+Environment: `.env.local` holds `CONVEX_DEPLOYMENT` and `VITE_CONVEX_URL` (the
+frontend's). Convex functions do not read `.env.local`; their secrets are set
+with `bunx convex env set NAME` and declared in `convex/convex.config.ts`.
+`TOKEN_ENCRYPTION_KEY` is one per deployment. Losing it signs everyone out.
+
+## Agent: eve
+
+The chat agent is an [eve](https://eve.dev) agent in `agent/`, on the AI SDK,
+on `nvidia/nemotron-3.5-lightning-free` through Vercel AI Gateway. That model is
+only for testing the interface: its provider may keep prompts and replies, so
+switch back to `claude-haiku-5-5` before real people use it. `eveTanStack()` in
+`vite.config.ts` serves it at `/eve/v1/*` with the app. Read the matching docs
+in `node_modules/eve/docs/` before changing it.
+
+- `agent/agent.ts` — model and spend limit. eve's default tools (shell, files,
+  web) are off; keep them off.
+- `agent/instructions.md` — how it behaves and writes.
+- `agent/channels/eve.ts` — accepts only a signed-in user's session token. Don't
+  add `localDev()`: it can open every user's chat.
+- `agent/tools/*.ts` — one file per tool. The user always comes from the session,
+  never from the model's input.
+- `convex/agent.ts` — what those tools call. It needs `AGENT_SECRET`, so Tsenta
+  tokens never leave Convex. Read-only: applying needs an approval recorded on
+  the server first.
+
+Server-only secrets for the agent, in `.env.local` and on Vercel:
+`AI_GATEWAY_API_KEY` (`ANTHROPIC_API_KEY` for Haiku) and `AGENT_SECRET` (the same value as in Convex). Never give
+them a `VITE_` prefix.
+
+The interface:
+
+- `src/components/agent-chat.tsx` — the conversation, on `useEveAgent` from
+  `eve/react` with the session token as `auth.bearer`. Fluid's `MessageScroller`,
+  `ChatMessage`, `ThinkingSteps`, `ThinkingIndicator` and `InputMessage`; what
+  `find_jobs` returns shows as job cards. A new tool needs its wording in
+  `TOOL_STEPS`.
+- `src/components/agent-markdown.tsx` — replies, rendered by Streamdown
+  (`streamdown/core`, without its own styling or controls). Tables are Fluid's
+  `Table` in a `ScrollArea`, fenced code is `CodeBlock`, the rest is plain tags
+  styled by `.typeset`. Map to a Fluid component before writing markup. Images
+  are never loaded, since a job posting could use one to leak the chat.
+- `src/components/chat-scroller.tsx` — use this instead of `MessageScroller`:
+  Fluid's scroll-down button scrolls away with the messages without it.
+- `src/routes/_app/agent.tsx` — `/agent` is a new chat, `/agent?chat=<id>` an
+  existing one.
+- `src/components/agent-prompt.ts` — `useAskAgent()` opens a new chat with a
+  prompt. The prompt is kept in memory, never in the URL.
 
 ## Project shape
 
@@ -110,8 +185,9 @@ hotkey).
   surfaces, springs, fluid hover).
 - `src/routes/__root.tsx` — root layout: `<html style="--fluid-accent">`,
   providers, `HeadContent`/`Scripts`.
-- `src/routes/index.tsx` — the reference layout and nothing else (see
-  "What this project is").
+- `src/routes/_app.tsx` — the shell with the sidebar
+  (`src/components/app-sidebar.tsx`), shared by the pages in `src/routes/_app/`.
+- `src/routes/_app/index.tsx` — the dashboard.
 - `src/styles.css` — Tailwind v4 CSS-first theme. The shadcn CLI maintains
   the token blocks (`:root`, `.dark`, `@theme`); the Allo import, the
   `--font-sans`/`--font-mono` definitions (both `"Allo"`), and base layer
@@ -124,13 +200,14 @@ Aliases: `@/*` and `#/*` both map to `src/*` (`tsconfig.json` +
 
 ```bash
 bun install
-bun --bun run dev        # vite dev --port 3000
+bunx convex dev          # push functions + types, keep running
+bun --bun run dev        # vite dev --port 3000, in a second terminal
 bun --bun run build      # production build (Nitro output in .output/)
 bun --bun run check      # biome check
 ```
 
 - Package manager is **bun** (`bun.lock`). Don't add `package-lock.json`.
-- There are no tests and no backend. Verify changes with a production build
+- There are no tests. Verify changes with a production build
   and by running the dev server and looking at the page.
 - No TanStack devtools overlay: it was removed on purpose (visual
   exploration should show only Fluid UI). Don't re-add devtools UI.
@@ -140,3 +217,24 @@ bun --bun run check      # biome check
 Upstream changes and migration steps:
 https://www.fluidfunctionalism.com/changelog.md — when updating Fluid
 components, read the relevant entry first.
+
+<!-- BEGIN:convex-agent-rules -->
+
+## This is NOT the Convex you know
+
+<!-- prettier-ignore -->
+This version of Convex may differ from your training data: APIs, conventions and
+recommended components may all have changed. Before writing any Convex code,
+read `node_modules/convex/docs/what-to-use-when.md` first, then the relevant
+guide in `node_modules/convex/docs/`. They match the installed version.
+
+<!-- prettier-ignore -->
+If your user has no Convex account, `npx convex dev` runs a backend on this
+machine only. To put the app online without an account, follow
+`node_modules/convex/docs/auth.md`.
+
+`npx convex dev` adds this block back if it's removed, so commit it with your
+work.
+
+<!-- To turn this off, run npx convex ai-files disable. -->
+<!-- END:convex-agent-rules -->

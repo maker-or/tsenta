@@ -1,0 +1,18 @@
+import { createFileRoute, Outlet } from "@tanstack/react-router";
+import { AppSidebar } from "@/components/app-sidebar";
+import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
+
+// The shell shared by the dashboard and the agent, so the sidebar stays put
+// while moving between them.
+export const Route = createFileRoute("/_app")({ component: App });
+
+function App() {
+	return (
+		<SidebarProvider>
+			<AppSidebar />
+			<SidebarInset className="bg-surface-1">
+				<Outlet />
+			</SidebarInset>
+		</SidebarProvider>
+	);
+}
