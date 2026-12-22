@@ -59,6 +59,43 @@
   }
 }
 
+/* MochiThinking: one wave through the dots, then a short rest. */
+@theme {
+	--animate-mochi-dot: mochi-dot 1.6s ease-in-out infinite;
+	--animate-mochi-dot-color: mochi-dot-color 1.6s ease-in-out infinite;
+	--animate-mochi-puff: mochi-puff 2.4s ease-in-out infinite alternate;
+
+	@keyframes mochi-dot {
+		0%,
+		55%,
+		100% {
+			transform: translateY(0);
+		}
+		25% {
+			transform: translateY(-4px);
+		}
+	}
+	@keyframes mochi-dot-color {
+		0%,
+		10%,
+		40%,
+		100% {
+			opacity: 0;
+		}
+		25% {
+			opacity: 1;
+		}
+	}
+	@keyframes mochi-puff {
+		from {
+			transform: scale(0.95);
+		}
+		to {
+			transform: scale(1.05);
+		}
+	}
+}
+
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);

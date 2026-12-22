@@ -11,6 +11,7 @@ import {
 import { useEffect, useMemo, useRef, useState } from "react";
 import { FlameMark, NotionMark, PurpleMark } from "@/components/company-marks";
 import { useDashboard } from "@/components/dashboard-data";
+import { PersonFace } from "@/components/person-face";
 import { fontWeights } from "@/lib/font-weight";
 import { useIcons } from "@/lib/icon-context";
 import { typeClass, useSizeContext } from "@/lib/size-context";
@@ -502,7 +503,12 @@ export function MonthlySummary() {
 					</motion.span>
 				</span>
 			</button>
-			{", you’ve sent "}
+			{", "}
+			{/* The face stands in for "you’ve", in the blue of the count. It is taller
+			    than the text: the negative margin keeps the lines where they are. */}
+			<span className="sr-only">you’ve</span>
+			<PersonFace className="relative -top-[0.07em] -my-[0.3em] inline-block size-[1.4em] align-middle text-blue-500" />
+			{" sent "}
 			<span
 				aria-hidden="true"
 				className="inline-flex align-middle text-[var(--surface-1)]"

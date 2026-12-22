@@ -20,7 +20,9 @@ type ReadTool =
 	| "get-job-details"
 	| "get-job-recommendations"
 	| "get-matching-profile-summary"
+	| "get-resume-profile"
 	| "list-applications"
+	| "list-resume-profiles"
 	| "list-tracked-applications";
 
 const secretContext = (userId: Id<"users">, field: string) =>

@@ -150,14 +150,38 @@ The interface:
 
 - `src/components/agent-chat.tsx` — the conversation, on `useEveAgent` from
   `eve/react` with the session token as `auth.bearer`. Fluid's `MessageScroller`,
-  `ChatMessage`, `ThinkingSteps`, `ThinkingIndicator` and `InputMessage`; what
-  `find_jobs` returns shows as job cards. A new tool needs its wording in
-  `TOOL_STEPS`.
+  `ChatMessage` and `InputMessage`; what `find_jobs` returns shows as job cards.
+- `src/components/mochi-thinking.tsx` — the cloud with three dots, our own design
+  in place of Fluid's `ThinkingIndicator`. It is the only sign that Mochi is
+  working: tool steps are not shown, by choice. Mochi's two greens, with a dot
+  trailing towards Mochi. `ChatRow` puts it beside the picture, or under the words
+  when a reply has begun. Its loops are in
+  `styles.css`.
 - `src/components/agent-markdown.tsx` — replies, rendered by Streamdown
   (`streamdown/core`, without its own styling or controls). Tables are Fluid's
   `Table` in a `ScrollArea`, fenced code is `CodeBlock`, the rest is plain tags
   styled by `.typeset`. Map to a Fluid component before writing markup. Images
   are never loaded, since a job posting could use one to leak the chat.
+- `src/components/chat-row.tsx` — one turn in the chat: a picture, then
+  16px text (set in `ChatText`). No names or times. Only the person's
+  messages have a bubble: a thought bubble whose two dots lead to the face, which
+  sits at the message's end, in the face's two blues. Mochi's are plain text. The
+  person's long messages are clipped to three lines with "Show more". Mochi, the mascot (a tall bear
+  in sunglasses), is on the left, the person on the right with the same face for
+  everyone. `src/assets/mochi.svg` and `src/components/person-face.tsx` share one style: no
+  background, two shades of one color (green, blue), thick wobbly lines and
+  little detail. The person's face takes the text color, and
+  stands in for "you've" in the home screen's summary. The lines must show on both the light and the dark page. Not
+  used at the moment: `mochi-dog.svg` (set aside, same style), `mochi.png` (the
+  old painted cat) and `mochi-signature.png` (the handwritten name).
+- `src/components/message-actions.tsx` — the buttons under a message, in
+  `ChatMessage`'s own `actions` slot: Copy on both sides, and
+  Ask again on Mochi's latest reply. Eve can't rewrite a chat's history, so Ask
+  again sends the last message again.
+- `src/lib/mochi-greetings.ts` — Mochi speaks first in a new chat. The lines are
+  placeholders. The browser sends the id of the one it showed with the first
+  message, and `agent/channels/eve.ts` records that line in the history, so the
+  model knows what was asked. It drops all other context a browser sends.
 - `src/components/chat-scroller.tsx` — use this instead of `MessageScroller`:
   Fluid's scroll-down button scrolls away with the messages without it.
 - `src/routes/_app/agent.tsx` — `/agent` is a new chat, `/agent?chat=<id>` an

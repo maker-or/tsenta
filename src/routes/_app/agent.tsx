@@ -39,7 +39,7 @@ function Agent() {
 			}}
 			onNewChat={() => void navigate({ search: {} })}
 			header={
-				<div className="flex min-h-11 shrink-0 justify-end px-6">
+				<div className="flex min-h-11 shrink-0 justify-end px-4 md:px-6">
 					<Button
 						className="mr-auto md:hidden"
 						size="compact"
