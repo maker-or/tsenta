@@ -59,7 +59,7 @@ export function parseJob(raw: Raw) {
 }
 
 const EMPTY_REASONS: Record<string, string> = {
-	NO_PROFILE: "Add your résumé on Tsenta to get matches.",
+	NO_PROFILE: "Add your resume on Tsenta to get matches.",
 	NO_MATCHING_JOBS: "No jobs match your profile this week.",
 	FILTERS_NARROW: "Your Tsenta filters hide every job this week.",
 	TEMPORARILY_UNAVAILABLE: "Tsenta can’t load matches right now. Try again.",

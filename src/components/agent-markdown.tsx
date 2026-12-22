@@ -28,25 +28,77 @@ import { cn } from "@/lib/utils";
 type MarkdownNode = {
 	type: string;
 	value?: string;
+	url?: string;
 	children?: MarkdownNode[];
+	position?: { start: { offset?: number }; end: { offset?: number } };
 };
 
-/** `<br>` is the only HTML models use for layout, mostly inside table cells. */
-function lineBreaks() {
-	return function visit(node: MarkdownNode) {
-		for (const child of node.children ?? []) {
-			if (child.type === "html" && /^<br\s*\/?>$/i.test(child.value ?? "")) {
-				child.type = "break";
-				delete child.value;
-			}
-			visit(child);
-		}
+/** The lines of a text or code node, with a break between them. */
+function splitLines(type: string, text: string): MarkdownNode[] {
+	return text
+		.split("\n")
+		.flatMap((value, index) => [
+			...(index > 0 ? [{ type: "break" }] : []),
+			...(value.trim() || (value && type === "text")
+				? [{ type, value: type === "text" ? value : value.trim() }]
+				: []),
+		]);
+}
+
+/**
+ * A web address alone in inline code becomes a link: models often write them that
+ * way. Stray backticks after it are dropped.
+ */
+function linkAddress(node: MarkdownNode): MarkdownNode {
+	const url =
+		node.type === "inlineCode" &&
+		node.value?.trim().match(/^(https?:\/\/[^\s`]+)`*$/i)?.[1];
+	return url
+		? { type: "link", url, children: [{ type: "inlineCode", value: url }] }
+		: node;
+}
+
+/**
+ * Shows every line break, and links addresses in code. Markdown joins lines split by a single one, but in a
+ * chat a new line is meant as one. That goes for one inside inline code too: a
+ * stray backtick there would otherwise swallow the break and leave an empty box.
+ * `<br>` is the only HTML models use for layout, mostly inside table cells.
+ */
+function chatMarkdown() {
+	return (tree: MarkdownNode, file: { toString(): string }) => {
+		const source = file.toString();
+		const visit = (node: MarkdownNode) => {
+			node.children = node.children?.flatMap((child): MarkdownNode[] => {
+				if (child.type === "html" && /^<br\s*\/?>$/i.test(child.value ?? "")) {
+					return [{ type: "break" }];
+				}
+				if (child.type === "text" && child.value?.includes("\n")) {
+					return splitLines("text", child.value);
+				}
+				if (child.type === "inlineCode") {
+					// The node's own value has spaces where the breaks were.
+					const written = source
+						.slice(child.position?.start.offset, child.position?.end.offset)
+						.replace(/^(`+)([\s\S]*)\1$/, "$2")
+						// In a quote, each new line starts with its marker.
+						.replace(/\n[ \t]*(?:>[ \t]?)+/g, "\n");
+					const lines =
+						child.position && written.includes("\n")
+							? splitLines("inlineCode", written)
+							: [child];
+					return node.type === "link" ? lines : lines.map(linkAddress);
+				}
+				visit(child);
+				return [child];
+			});
+		};
+		visit(tree);
 	};
 }
 
 const REMARK_PLUGINS: StreamdownProps["remarkPlugins"] = [
 	...Object.values(defaultRemarkPlugins),
-	lineBreaks,
+	chatMarkdown,
 ];
 
 function FencedCode({ children }: { children?: ReactNode }) {

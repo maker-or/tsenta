@@ -1,7 +1,8 @@
 import { ConvexError } from "convex/values";
 import { type AuthFn, extractBearerToken } from "eve/channels/auth";
-import { eveChannel } from "eve/channels/eve";
+import { defaultEveAuth, eveChannel } from "eve/channels/eve";
 import { api } from "../../convex/_generated/api";
+import { isGreetingId, MOCHI_GREETINGS } from "../../src/lib/mochi-greetings";
 import { agentSecret, convex } from "../lib/convex";
 
 // The browser sends the same session token it uses for Convex. There is no
@@ -26,4 +27,32 @@ const appSession: AuthFn<Request> = async (request) => {
 	}
 };
 
-export default eveChannel({ auth: [appSession] });
+/** The greeting this chat opened with, when the browser says it showed one. */
+function shownGreeting(context: unknown) {
+	const id =
+		context && typeof context === "object" && "greeting" in context
+			? context.greeting
+			: undefined;
+	return isGreetingId(id) ? id : undefined;
+}
+
+export default eveChannel({
+	auth: [appSession],
+	onMessage(ctx) {
+		const auth = defaultEveAuth(ctx);
+		const greeting = shownGreeting(ctx.eve.clientContext);
+		// Nothing else a browser sends as context reaches the model. The greeting
+		// itself is our own text: the browser only says which one.
+		return {
+			auth,
+			clientContext: [],
+			history: greeting && [
+				{
+					id: greeting,
+					role: "assistant",
+					text: MOCHI_GREETINGS[greeting](""),
+				},
+			],
+		};
+	},
+});

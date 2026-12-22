@@ -12,14 +12,17 @@ import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { AgentMarkdown } from "@/components/agent-markdown";
 import { hasPendingPrompt, takePendingPrompt } from "@/components/agent-prompt";
 import { useApplications } from "@/components/application-timeline";
+import { ChatRow, ChatText, MochiPicture } from "@/components/chat-row";
 import { ChatScroller } from "@/components/chat-scroller";
 import type { JobMatch } from "@/components/dashboard-data";
+import { useFirstName } from "@/components/first-name";
 import {
 	JobDetailPanel,
 	jobSubtitle,
 	MatchLogo,
 } from "@/components/job-detail-panel";
 import { LoadError } from "@/components/load-error";
+import { MessageActions } from "@/components/message-actions";
 import { useSession } from "@/components/session";
 import { Button } from "@/components/ui/button";
 import {
@@ -29,7 +32,6 @@ import {
 	CardHeader,
 	CardTitle,
 } from "@/components/ui/card";
-import { ChatMessage } from "@/components/ui/chat-message";
 import {
 	InputMessage,
 	type QueuedMessage,
@@ -39,49 +41,19 @@ import {
 	MessageScrollerItem,
 } from "@/components/ui/message-scroller";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ThinkingIndicator } from "@/components/ui/thinking-indicator";
 import {
-	ThinkingStep,
-	ThinkingSteps,
-	ThinkingStepsContent,
-	ThinkingStepsHeader,
-} from "@/components/ui/thinking-steps";
-import { fontWeights } from "@/lib/font-weight";
-import type { IconName } from "@/lib/icon-context";
+	isGreetingId,
+	MOCHI_GREETINGS,
+	pickGreeting,
+} from "@/lib/mochi-greetings";
 import { typeClass, useSizeContext } from "@/lib/size-context";
 import { cn } from "@/lib/utils";
 import type { api } from "../../convex/_generated/api";
 
 type FoundJobs = FunctionReturnType<typeof api.agent.findJobs>;
 
-const COLUMN = "mx-auto w-full max-w-[640px]";
+const COLUMN = "mx-auto w-full max-w-[720px]";
 const SHOWN_JOBS = 5;
-
-const TOOL_STEPS: Record<
-	string,
-	{ icon: IconName; done: string; failed: string }
-> = {
-	find_jobs: {
-		icon: "search",
-		done: "Searched jobs",
-		failed: "Couldn't load jobs",
-	},
-	get_job: {
-		icon: "file",
-		done: "Read the posting",
-		failed: "Couldn't read the posting",
-	},
-	get_profile: {
-		icon: "user",
-		done: "Checked your profile",
-		failed: "Couldn't load your profile",
-	},
-	list_applications: {
-		icon: "square-library",
-		done: "Checked your applications",
-		failed: "Couldn't load your applications",
-	},
-};
 
 function textOf(message: EveMessage) {
 	return message.parts
@@ -102,6 +74,15 @@ function foundJobs(tool: EveToolPart): FoundJobs["jobs"] {
 	return Array.isArray(output?.jobs) ? output.jobs : [];
 }
 
+/** Whether the last thing in a reply is a step, so its words are yet to come. */
+function endsInTool(message: EveMessage) {
+	return (
+		message.parts
+			.filter((part) => part.type === "text" || part.type === "tool")
+			.at(-1)?.type === "tool"
+	);
+}
+
 /** What the last search in a reply found: a wider retry replaces the first. */
 function jobsOf(message: EveMessage): JobMatch[] {
 	return (
@@ -109,39 +90,6 @@ function jobsOf(message: EveMessage): JobMatch[] {
 			.map(foundJobs)
 			.filter((jobs) => jobs.length > 0)
 			.at(-1) ?? []
-	);
-}
-
-function ToolStep({ tool, isLast }: { tool: EveToolPart; isLast: boolean }) {
-	const step = TOOL_STEPS[tool.name];
-	const failed =
-		tool.state === "failed" ||
-		tool.state === "rejected" ||
-		tool.state === "cancelled";
-	const done = tool.state === "completed";
-	const count = foundJobs(tool).length;
-	return (
-		<ThinkingStep
-			icon={step?.icon}
-			label={
-				failed
-					? tool.state === "cancelled"
-						? `${tool.label} (stopped)`
-						: (step?.failed ?? `${tool.label} failed`)
-					: done
-						? (step?.done ?? tool.label)
-						: tool.label
-			}
-			meta={count > 0 ? `${count} found` : undefined}
-			status={
-				done || tool.state === "cancelled"
-					? "complete"
-					: failed
-						? "error"
-						: "active"
-			}
-			isLast={isLast}
-		/>
 	);
 }
 
@@ -195,71 +143,31 @@ function Reply({
 	message,
 	selectedId,
 	onSelect,
+	onAskAgain,
 }: {
 	message: EveMessage;
 	selectedId: string | null;
 	onSelect: (id: string | null) => void;
+	onAskAgain?: () => void;
 }) {
-	const tools = toolsOf(message);
 	const jobs = jobsOf(message);
 	const text = textOf(message);
-	// Until the whole reply is done: steps that fold away under streaming text
-	// shrink the page, and the scroller then stops following the text.
 	const running = message.metadata?.status === "streaming";
 	return (
 		<div className="flex flex-col gap-3">
-			{tools.length > 0 && (
-				<ThinkingSteps running={running}>
-					<ThinkingStepsHeader
-						meta={`${tools.length} ${tools.length === 1 ? "step" : "steps"}`}
-					>
-						{running ? "Working" : "Worked"}
-					</ThinkingStepsHeader>
-					<ThinkingStepsContent>
-						{tools.map((tool, index) => (
-							<ToolStep
-								key={tool.callId}
-								tool={tool}
-								isLast={index === tools.length - 1}
-							/>
-						))}
-					</ThinkingStepsContent>
-				</ThinkingSteps>
-			)}
 			{jobs.length > 0 && (
 				<JobCards jobs={jobs} selectedId={selectedId} onSelect={onSelect} />
 			)}
 			{text && (
-				<ChatMessage
-					from="assistant"
-					className="w-full max-w-full [&>*]:w-full"
+				<ChatText
+					from="mochi"
+					actions={
+						!running && <MessageActions text={text} onAskAgain={onAskAgain} />
+					}
 				>
 					<AgentMarkdown streaming={running}>{text}</AgentMarkdown>
-				</ChatMessage>
+				</ChatText>
 			)}
-		</div>
-	);
-}
-
-// Placeholder: the real empty state is still to be designed.
-function EmptyState() {
-	const { size } = useSizeContext();
-	return (
-		<div
-			className={cn(
-				COLUMN,
-				"flex flex-1 flex-col items-center justify-center gap-1 text-center",
-			)}
-		>
-			<h1
-				className={cn(typeClass("title", size), "text-foreground")}
-				style={{ fontVariationSettings: fontWeights.semibold }}
-			>
-				What are you looking for?
-			</h1>
-			<p className={cn(typeClass("body", size), "text-muted-foreground")}>
-				Ask about jobs, your profile or your applications.
-			</p>
 		</div>
 	);
 }
@@ -299,8 +207,12 @@ export function AgentChat({
 	const { token } = useSession();
 	const [draft, setDraft] = useState("");
 	const [queue, setQueue] = useState<QueuedMessage[]>([]);
-	// Keeps the empty state from flashing before the home prompt is sent.
-	const [opening, setOpening] = useState(hasPendingPrompt);
+	const name = useFirstName();
+	// Mochi speaks first in a new chat, unless the person already has, on the
+	// home screen.
+	const [firstGreeting] = useState(() =>
+		chatId || hasPendingPrompt() ? undefined : pickGreeting(),
+	);
 	const applications = useApplications();
 	const { selectedMatchId, select } = applications;
 
@@ -332,7 +244,6 @@ export function AgentChat({
 			const prompt = takePendingPrompt();
 			// A failed send shows through `error`.
 			if (prompt) send(prompt).catch(() => {});
-			setOpening(false);
 		});
 		return () => window.clearTimeout(timer);
 	}, [send]);
@@ -351,6 +262,8 @@ export function AgentChat({
 		[messages],
 	);
 
+	const lastSent = sent.at(-1);
+
 	const resuming = status === "resuming";
 	const busy = status === "busy";
 	// The only thing the agent asks for today is to go past its spend limit.
@@ -358,17 +271,24 @@ export function AgentChat({
 	const unavailable = error !== undefined && isUnavailable(error);
 	const closed = overLimit || unavailable;
 	const last = messages.at(-1);
-	const waiting =
-		busy &&
-		!overLimit &&
-		(last?.role !== "assistant" ||
-			(!textOf(last) && toolsOf(last).length === 0));
-	const empty =
-		!opening && !resuming && !busy && !error && messages.length === 0;
+	const working = busy && !overLimit;
+	const replying =
+		last?.role === "assistant" &&
+		(textOf(last) !== "" || jobsOf(last).length > 0);
+	// The chat's own record of the greeting, there from the first reply on.
+	const recorded = messages.find((message) => message.metadata?.imported);
+	const recordedId = recorded?.metadata?.historyId;
+	const greeting = isGreetingId(recordedId) ? recordedId : firstGreeting;
 
-	function handleSend(text: string) {
-		setDraft("");
-		send(text).catch(() => {});
+	const firstSent = messages.find(
+		(message) => message.role === "user" && !message.metadata?.imported,
+	);
+
+	function sendMessage(text: string) {
+		send(
+			text,
+			greeting && !recorded ? { clientContext: { greeting } } : undefined,
+		).catch(() => {});
 	}
 
 	return (
@@ -376,56 +296,86 @@ export function AgentChat({
 			<div className="flex min-w-0 flex-1 flex-col pt-[calc(0.375rem+env(safe-area-inset-top,0px))] pr-[env(safe-area-inset-right,0px)] pl-[env(safe-area-inset-left,0px)]">
 				{header}
 				{resuming ? (
-					<div aria-busy="true" className="flex-1 px-6 pt-8">
-						<div className={cn(COLUMN, "flex flex-col gap-3")}>
+					<div aria-busy="true" className="flex-1 px-4 pt-8 md:px-6">
+						<div className={cn(COLUMN, "flex gap-2.5 md:gap-3")}>
 							<span className="sr-only">Loading chat</span>
-							<Skeleton className="h-9 w-1/2 self-end rounded-full" />
-							<Skeleton className="mt-4 h-4 w-11/12" />
-							<Skeleton className="h-4 w-3/4" />
+							<MochiPicture />
+							<div className="flex flex-1 flex-col gap-3 pt-1">
+								<Skeleton className="h-4 w-11/12" />
+								<Skeleton className="h-4 w-3/4" />
+							</div>
 						</div>
 					</div>
-				) : empty ? (
-					<EmptyState />
 				) : (
 					<ChatScroller
 						className="flex-1"
-						viewportClassName="scroll-fade px-6 pt-8 pb-8"
+						viewportClassName="scroll-fade px-4 pt-8 pb-8 md:px-6"
 					>
 						<MessageScrollerContent
 							aria-busy={busy}
-							className={cn(COLUMN, "gap-6")}
+							className={cn(COLUMN, "gap-10")}
 						>
+							{greeting && (
+								<MessageScrollerItem>
+									<ChatRow from="mochi">
+										{name !== undefined && (
+											<ChatText from="mochi">
+												{MOCHI_GREETINGS[greeting](name ? ` ${name}` : "")}
+											</ChatText>
+										)}
+									</ChatRow>
+								</MessageScrollerItem>
+							)}
 							<AnimatePresence initial={false}>
 								{messages.map((message) => {
+									if (message.metadata?.imported) return null;
 									const text = textOf(message);
 									if (message.role === "user") {
 										return (
-											<MessageScrollerItem key={message.id} anchor>
-												{/* The stock bubble fill is lost on this page's surface. */}
-												<ChatMessage
-													from="user"
-													className="[&>.text-pretty]:bg-accent"
-												>
-													{text}
-												</ChatMessage>
+											<MessageScrollerItem
+												key={message.id}
+												// Sending scrolls the message to the top. The first
+												// one stays under the greeting it answers.
+												anchor={!greeting || message.id !== firstSent?.id}
+											>
+												<ChatRow from="person">
+													<ChatText
+														from="person"
+														actions={<MessageActions text={text} />}
+													>
+														{text}
+													</ChatText>
+												</ChatRow>
 											</MessageScrollerItem>
 										);
 									}
-									if (!text && toolsOf(message).length === 0) return null;
+									if (!text && jobsOf(message).length === 0) return null;
 									return (
 										<MessageScrollerItem key={message.id}>
-											<Reply
-												message={message}
-												selectedId={selectedMatchId}
-												onSelect={select}
-											/>
+											<ChatRow
+												from="mochi"
+												thinking={
+													working && message === last && endsInTool(message)
+												}
+											>
+												<Reply
+													message={message}
+													selectedId={selectedMatchId}
+													onSelect={select}
+													onAskAgain={
+														message === last && lastSent && !busy && !closed
+															? () => sendMessage(lastSent)
+															: undefined
+													}
+												/>
+											</ChatRow>
 										</MessageScrollerItem>
 									);
 								})}
 							</AnimatePresence>
-							{waiting && (
+							{working && !replying && (
 								<MessageScrollerItem>
-									<ThinkingIndicator />
+									<ChatRow from="mochi" thinking />
 								</MessageScrollerItem>
 							)}
 							{closed ? (
@@ -444,8 +394,7 @@ export function AgentChat({
 									<LoadError
 										message="The agent couldn't finish that."
 										onRetry={() => {
-											const text = sent.at(-1);
-											if (text) handleSend(text);
+											if (lastSent) sendMessage(lastSent);
 											else onNewChat();
 										}}
 									/>
@@ -455,12 +404,15 @@ export function AgentChat({
 					</ChatScroller>
 				)}
 
-				<div className="px-6 pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))]">
+				<div className="px-4 pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))] md:px-6">
 					<InputMessage
 						className={COLUMN}
 						value={draft}
 						onValueChange={setDraft}
-						onSend={handleSend}
+						onSend={(text) => {
+							setDraft("");
+							sendMessage(text);
+						}}
 						disabled={resuming || closed}
 						status={busy ? "streaming" : error ? "error" : "idle"}
 						onStop={() => {
@@ -471,8 +423,8 @@ export function AgentChat({
 						onQueueChange={setQueue}
 						history={sent}
 						maxRows={8}
-						placeholder="Message Tsenta"
-						textareaProps={{ "aria-label": "Message Tsenta" }}
+						placeholder="Message Mochi"
+						textareaProps={{ "aria-label": "Message Mochi" }}
 					/>
 				</div>
 			</div>

@@ -124,13 +124,39 @@ export const load = action({
 			return [...totals.values()];
 		});
 
-		const [jobsResult, balanceResult, applicationsResult, monthsResult] =
-			await Promise.all([jobs, balance, applications, months]);
+		// What to call the person, from their default resume. The resume holds far
+		// more than that, so only the first name leaves this function. A greeting
+		// works without it, so a failure is no name rather than an error.
+		const firstName = section(async () => {
+			try {
+				const list = await callTool("list-resume-profiles");
+				const profiles = Object.values(list).flatMap(asRecords);
+				const profile =
+					profiles.find((item) => item.isDefault === true) ?? profiles[0];
+				const id = asString(profile?.id) ?? asString(profile?.resumeProfileId);
+				if (!id) return null;
+				const resume = await callTool("get-resume-profile", {
+					resumeProfileId: id,
+				});
+				return findString(resume, "firstName")?.slice(0, 40) ?? null;
+			} catch {
+				return null;
+			}
+		});
+
+		const [
+			jobsResult,
+			balanceResult,
+			applicationsResult,
+			monthsResult,
+			firstNameResult,
+		] = await Promise.all([jobs, balance, applications, months, firstName]);
 		return {
 			jobs: jobsResult,
 			balance: balanceResult,
 			applications: applicationsResult,
 			months: monthsResult,
+			firstName: firstNameResult,
 		};
 	},
 });
@@ -150,3 +176,17 @@ export const jobDescription = action({
 		return description && plainText(description);
 	},
 });
+
+/** The first `key` holding text, nearest the top. */
+function findString(root: unknown, key: string): string | null {
+	let level: unknown[] = [root];
+	for (let depth = 0; depth < 5 && level.length > 0; depth++) {
+		const records = level.map(asRecord).filter((item) => item !== null);
+		for (const record of records) {
+			const text = asString(record[key]);
+			if (text) return text;
+		}
+		level = records.flatMap((record) => Object.values(record));
+	}
+	return null;
+}

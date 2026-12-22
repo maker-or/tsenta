@@ -25,6 +25,8 @@ if (!convexUrl) {
 const convex = new ConvexReactClient(convexUrl);
 
 const STORAGE_KEY = "tsenta-session";
+/** The person's first name, kept so a greeting needn't wait for it. */
+export const FIRST_NAME_KEY = "tsenta-first-name";
 
 interface Session {
 	token: string;
@@ -51,7 +53,10 @@ export function errorMessage(error: unknown): string {
 function writeToken(token: string | null) {
 	try {
 		if (token) window.localStorage.setItem(STORAGE_KEY, token);
-		else window.localStorage.removeItem(STORAGE_KEY);
+		else {
+			window.localStorage.removeItem(STORAGE_KEY);
+			window.localStorage.removeItem(FIRST_NAME_KEY);
+		}
 	} catch {
 		// Storage can be unavailable (private mode): the session lasts this visit.
 	}

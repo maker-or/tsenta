@@ -92,6 +92,7 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
 			balance: part("balance"),
 			applications: part("applications"),
 			months: part("months"),
+			firstName: part("firstName"),
 			reload,
 		};
 	}, [data, error, reload]);
