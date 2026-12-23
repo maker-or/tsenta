@@ -1,0 +1,81 @@
+.drift {
+	transform-box: fill-box;
+	transform-origin: center bottom;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	.flake {
+		animation: fall 4.8s linear infinite backwards;
+	}
+	.flake:nth-child(3n) {
+		animation-duration: 5.6s;
+	}
+	.flake:nth-child(even) {
+		--drift: -1.5px;
+	}
+	.drift {
+		animation: accumulate 7.2s linear 4.8s both;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.flake {
+		display: none;
+	}
+}
+
+@keyframes accumulate {
+	from {
+		transform: scaleY(0);
+	}
+	to {
+		transform: scaleY(1);
+	}
+}
+
+@keyframes fall {
+	from {
+		transform: translate(var(--drift, 1.5px), -200%);
+	}
+	40% {
+		transform: translate(calc(-1 * var(--drift, 1.5px)), -120%);
+	}
+	75% {
+		transform: translate(var(--drift, 1.5px), -50%);
+	}
+	to {
+		transform: translate(0, 0);
+	}
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+	.brush {
+		cursor:
+			url("../assets/snow-brush.svg") 8 27,
+			pointer;
+	}
+}
+
+.tumble {
+	animation: drop var(--flight) linear both;
+}
+.push {
+	animation: sweep var(--flight) ease-out both;
+}
+@keyframes sweep {
+	to {
+		transform: translateX(var(--push));
+	}
+}
+@keyframes drop {
+	0% {
+		transform: translateY(0);
+	}
+	13% {
+		transform: translateY(var(--lift));
+		animation-timing-function: cubic-bezier(0.3333, 0, 0.6667, 0.3333);
+	}
+	100% {
+		transform: translateY(105dvh);
+	}
+}

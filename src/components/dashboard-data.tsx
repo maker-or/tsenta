@@ -33,7 +33,7 @@ type Dashboard = {
 
 export type JobMatch = Loaded<DashboardData["jobs"]>["items"][number];
 
-const DashboardContext = createContext<Dashboard | null>(null);
+export const DashboardContext = createContext<Dashboard | null>(null);
 const NO_JOBS: JobMatch[] = [];
 
 export function useDashboard(): Dashboard {

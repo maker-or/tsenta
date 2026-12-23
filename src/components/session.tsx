@@ -19,10 +19,14 @@ import { TsentaLogo } from "@/components/tsenta-logo";
 import { api } from "../../convex/_generated/api";
 
 const convexUrl = import.meta.env.VITE_CONVEX_URL as string | undefined;
-if (!convexUrl) {
-	throw new Error("VITE_CONVEX_URL is missing. Run `bunx convex dev` once.");
+const convex = convexUrl ? new ConvexReactClient(convexUrl) : null;
+
+function requireClient() {
+	if (!convex) {
+		throw new Error("VITE_CONVEX_URL is missing. Run `bunx convex dev` once.");
+	}
+	return convex;
 }
-const convex = new ConvexReactClient(convexUrl);
 
 const STORAGE_KEY = "tsenta-session";
 /** The person's first name, kept so a greeting needn't wait for it. */
@@ -133,7 +137,7 @@ function SessionGate({ children }: { children: ReactNode }) {
 
 export function SessionProvider({ children }: { children: ReactNode }) {
 	return (
-		<ConvexProvider client={convex}>
+		<ConvexProvider client={requireClient()}>
 			<SessionGate>{children}</SessionGate>
 		</ConvexProvider>
 	);
