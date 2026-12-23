@@ -1,22 +1,29 @@
 // The only file that talks to Tsenta. API reference: https://tsenta.com/agents.md
+// While TSENTA_MODE is "sandbox", tools run on our stand-in (convex/sandbox.ts)
+// and only sign-in reaches Tsenta: it proves who the person is and costs nothing.
 import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import { type ActionCtx, env } from "../_generated/server";
 import { decryptSecret, encryptSecret } from "./crypto";
 import { appError } from "./errors";
-import { asRecord, asString } from "./parse";
+import { asBoolean, asRecord, asString } from "./parse";
+import { SANDBOX_PATH, sandboxToken, TOOLS_PATH } from "./sandbox/access";
 
 const API = "https://api.tsenta.com";
 const TIMEOUT_MS = 25_000;
 const EXPIRY_MARGIN_MS = 60_000;
 
 /**
- * Tools the app may run. All of them only read. Anything that acts for the user
- * (apply, approve, reply) must not be added here: it needs its own path that
- * checks the user's recorded approval first.
+ * Tools the app may run at any time. All of them only read. Anything that acts for
+ * the user (apply, approve, send) must not be added here: it goes through
+ * runApproved, which needs their recorded yes.
  */
 type ReadTool =
 	| "get-application-balance"
+	| "get-application-review"
+	| "get-application-status"
+	| "get-apply-preferences"
+	| "get-profile-status"
 	| "get-job-details"
 	| "get-job-recommendations"
 	| "get-matching-profile-summary"
@@ -25,13 +32,26 @@ type ReadTool =
 	| "list-resume-profiles"
 	| "list-tracked-applications";
 
+/** Saves what the person typed into a form to their Tsenta profile. */
+export type ProfileTool =
+	| "set-application-preferences"
+	| "set-personal-info"
+	| "set-work-authorization";
+
+type AnyTool = ReadTool | ProfileTool | "set-apply-preferences" | ActingTool;
+type ActingTool =
+	| "apply-to-job"
+	| "approve-application"
+	| "stop-applications"
+	| "submit-application-review";
+
 const secretContext = (userId: Id<"users">, field: string) =>
 	`${userId}:${field}`;
 
-async function request(path: string, init: RequestInit) {
+async function request(url: string, init: RequestInit) {
 	let response: Response;
 	try {
-		response = await fetch(`${API}${path}`, {
+		response = await fetch(url, {
 			...init,
 			signal: AbortSignal.timeout(TIMEOUT_MS),
 		});
@@ -51,8 +71,8 @@ async function request(path: string, init: RequestInit) {
 	return { status: response.status, ok: response.ok, body };
 }
 
-const postJson = (path: string, body: unknown, accessToken?: string) =>
-	request(path, {
+const postJson = (url: string, body: unknown, accessToken?: string) =>
+	request(url, {
 		method: "POST",
 		headers: {
 			"Content-Type": "application/json",
@@ -66,7 +86,7 @@ function tsentaError(body: Record<string, unknown>, fallback: string) {
 }
 
 export async function startSignup(email: string) {
-	const { ok, body } = await postJson("/api/v1/agent-signup/start", {
+	const { ok, body } = await postJson(`${API}/api/v1/agent-signup/start`, {
 		email,
 		agent_name: "Tsenta career agent",
 	});
@@ -82,7 +102,7 @@ export async function startSignup(email: string) {
 }
 
 export async function verifySignup(signupId: string, code: string) {
-	const { ok, body } = await postJson("/api/v1/agent-signup/verify", {
+	const { ok, body } = await postJson(`${API}/api/v1/agent-signup/verify`, {
 		signup_id: signupId,
 		code,
 	});
@@ -124,8 +144,20 @@ export async function encryptCredentials(
 	};
 }
 
-/** Runs tools as one user, refreshing the hourly access token when needed. */
-export async function tsentaFor(ctx: ActionCtx, userId: Id<"users">) {
+/** Where tools run for one user, and how to get and renew the access token. */
+async function connect(ctx: ActionCtx, userId: Id<"users">) {
+	if (env.TSENTA_MODE === "sandbox") {
+		return {
+			toolsUrl: `${env.CONVEX_SITE_URL}${SANDBOX_PATH}${TOOLS_PATH}`,
+			accessToken: await sandboxToken(userId),
+			refresh: () => sandboxToken(userId),
+		};
+	}
+	const { accessToken, refresh } = await liveConnection(ctx, userId);
+	return { toolsUrl: `${API}${TOOLS_PATH}`, accessToken, refresh };
+}
+
+async function liveConnection(ctx: ActionCtx, userId: Id<"users">) {
 	const reconnect = () =>
 		appError("reconnect", "Your Tsenta connection ended. Sign in again.");
 	const connection = await ctx.runQuery(internal.store.getConnection, {
@@ -154,7 +186,7 @@ export async function tsentaFor(ctx: ActionCtx, userId: Id<"users">) {
 			"refresh",
 		);
 		const clientId = await decrypt(connection!.clientIdEncrypted, "client");
-		const { ok, body } = await request("/oauth/token", {
+		const { ok, body } = await request(`${API}/oauth/token`, {
 			method: "POST",
 			headers: { "Content-Type": "application/x-www-form-urlencoded" },
 			body: new URLSearchParams({
@@ -168,13 +200,16 @@ export async function tsentaFor(ctx: ActionCtx, userId: Id<"users">) {
 		if (!ok || !accessToken) {
 			throw appError("unavailable", "Couldn’t reconnect to Tsenta. Try again.");
 		}
-		const { accessTokenEncrypted, refreshTokenEncrypted, accessTokenExpiresAt } =
-			await encryptCredentials(userId, {
-				accessToken,
-				refreshToken: asString(body.refresh_token) ?? refreshToken,
-				clientId,
-				expiresInSeconds: Number(body.expires_in ?? 3600),
-			});
+		const {
+			accessTokenEncrypted,
+			refreshTokenEncrypted,
+			accessTokenExpiresAt,
+		} = await encryptCredentials(userId, {
+			accessToken,
+			refreshToken: asString(body.refresh_token) ?? refreshToken,
+			clientId,
+			expiresInSeconds: Number(body.expires_in ?? 3600),
+		});
 		await ctx.runMutation(internal.store.saveRefreshedTokens, {
 			connectionId: connection!._id,
 			accessTokenEncrypted,
@@ -184,23 +219,124 @@ export async function tsentaFor(ctx: ActionCtx, userId: Id<"users">) {
 		return accessToken;
 	}
 
-	let accessToken =
+	const accessToken =
 		connection.accessTokenExpiresAt - EXPIRY_MARGIN_MS > Date.now()
 			? await decrypt(connection.accessTokenEncrypted, "access")
 			: await refresh();
+	return { accessToken, refresh };
+}
+
+type Result = Promise<Record<string, unknown>>;
+
+/** Runs the read-only tools as one user. */
+export async function tsentaFor(
+	ctx: ActionCtx,
+	userId: Id<"users">,
+): Promise<(name: ReadTool, input?: Record<string, unknown>) => Result> {
+	return await toolsFor(ctx, userId);
+}
+
+/** Saves the person's own answers. Call it only with what they just typed. */
+export async function saveToProfile(
+	ctx: ActionCtx,
+	userId: Id<"users">,
+	tool: ProfileTool,
+	input: Record<string, unknown>,
+) {
+	const callTool = await toolsFor(ctx, userId);
+	await callTool(tool, input);
+}
+
+/**
+ * The only way anything acts for someone: spends one recorded approval, and does
+ * just what that approval says.
+ */
+export async function runApproved(
+	ctx: ActionCtx,
+	approvalId: Id<"approvals">,
+	{
+		check,
+		onAct,
+	}: {
+		/**
+		 * The last thing before Tsenta is asked to act: throws if what they approved
+		 * is no longer what is there. Returns what they changed on the form.
+		 */
+		check?: () => Promise<{ edits?: Record<string, unknown> }>;
+		/** Called right before the one request that acts. */
+		onAct: () => void;
+	},
+) {
+	const { userId, kind, target } = await ctx.runMutation(
+		internal.approvals.use,
+		{ id: approvalId },
+	);
+	const callTool = await toolsFor(ctx, userId);
+	const act = (tool: ActingTool, input: Record<string, unknown>) => {
+		onAct();
+		return callTool(tool, input);
+	};
+	switch (kind) {
+		case "apply": {
+			// Each application must stop for the person twice: at the resume, and at
+			// the filled form where the employer's system allows it.
+			const saved = await callTool("get-apply-preferences");
+			if (
+				saved.reviewBeforeSubmit !== true ||
+				saved.autoApproveResume !== false
+			) {
+				// They stay on, even if this job is then refused: turning them off could
+				// send another application that is still under way without asking.
+				await ctx.runMutation(internal.approvals.keepPreferences, {
+					id: approvalId,
+					preferencesBefore: {
+						reviewBeforeSubmit: asBoolean(saved.reviewBeforeSubmit),
+						autoApproveResume: asBoolean(saved.autoApproveResume),
+					},
+				});
+				await callTool("set-apply-preferences", {
+					reviewBeforeSubmit: true,
+					autoApproveResume: false,
+				});
+			}
+			return await act("apply-to-job", {
+				jobId: target,
+				optimizationModeOverride: "HONEST",
+			});
+		}
+		case "resume":
+			await check?.();
+			return await act("approve-application", { applicationId: target });
+		case "submit": {
+			const edits = (await check?.())?.edits ?? {};
+			return await act("submit-application-review", {
+				applicationId: target,
+				decision: "approve",
+				...(Object.keys(edits).length > 0 && { edits }),
+			});
+		}
+		case "stop":
+			return await act("stop-applications", { applicationIds: [target] });
+	}
+}
+
+/** Runs tools as one user, refreshing the hourly access token when needed. */
+async function toolsFor(ctx: ActionCtx, userId: Id<"users">) {
+	const { toolsUrl, refresh, ...connection } = await connect(ctx, userId);
+	let { accessToken } = connection;
 	// Parallel calls that all get a 401 share one refresh.
 	let retryRefresh: Promise<string> | undefined;
 
 	return async function callTool(
-		name: ReadTool,
+		name: AnyTool,
 		input: Record<string, unknown> = {},
-	): Promise<Record<string, unknown>> {
-		const path = `/api/v1/agent/tools/${name}`;
-		let response = await postJson(path, input, accessToken);
+	): Result {
+		const url = `${toolsUrl}${name}`;
+		let response = await postJson(url, input, accessToken);
 		if (response.status === 401) {
 			retryRefresh ??= refresh();
 			accessToken = await retryRefresh;
-			response = await postJson(path, input, accessToken);
+			response = await postJson(url, input, accessToken);
 			if (response.status === 401) {
 				throw appError(
 					"tsenta",
@@ -209,7 +345,21 @@ export async function tsentaFor(ctx: ActionCtx, userId: Id<"users">) {
 				);
 			}
 		}
-		const result = asRecord(response.body.result);
+		// list-resume-profiles answers with a bare list.
+		const result = Array.isArray(response.body.result)
+			? { items: response.body.result }
+			: asRecord(response.body.result);
+		// Not a no: it may have done what it was asked before the answer broke.
+		if (
+			response.status >= 500 ||
+			response.status === 408 ||
+			(response.ok && response.body.ok !== false && !result)
+		) {
+			throw appError(
+				"unavailable",
+				"Tsenta didn’t answer properly. Check back in a moment.",
+			);
+		}
 		if (!response.ok || response.body.ok === false || !result) {
 			throw tsentaError(response.body, "Tsenta couldn’t load this. Try again.");
 		}

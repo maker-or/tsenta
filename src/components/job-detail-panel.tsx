@@ -1,19 +1,16 @@
 import { useAction } from "convex/react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { FormReview, ResumeReview } from "@/components/application-review";
 import {
 	ApplicationButton,
-	type ApplicationReview,
 	ApplicationTimeline,
 	CompletedMark,
-	finishedStep,
 } from "@/components/application-timeline";
 import { type JobMatch, useJobs } from "@/components/dashboard-data";
-import {
-	BriefcaseDuotone,
-	LevelDuotone,
-	MapPinDuotone,
-} from "@/components/duotone-icons";
+import { Briefcase } from "@/components/icons/duotone/briefcase";
+import { MapPin } from "@/components/icons/duotone/map-pin";
+import { SignalHigh } from "@/components/icons/duotone/signal-high";
 import { errorMessage, useSession } from "@/components/session";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -26,6 +23,7 @@ import {
 	CardTitle,
 } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { type Applications, canApply } from "@/components/use-applications";
 import { fontWeights } from "@/lib/font-weight";
 import { useIcons } from "@/lib/icon-context";
 import { typeClass, useSizeContext } from "@/lib/size-context";
@@ -97,7 +95,7 @@ function JobFact({
 	label,
 	value,
 }: {
-	Icon: typeof BriefcaseDuotone;
+	Icon: typeof Briefcase;
 	label: string;
 	value: string | null;
 }) {
@@ -105,7 +103,7 @@ function JobFact({
 	return (
 		<>
 			<dt className="flex items-center gap-2 text-muted-foreground">
-				<Icon size={15} className="shrink-0" />
+				<Icon size={16} className="shrink-0" />
 				<span>{label}</span>
 			</dt>
 			<dd className="text-foreground">{value}</dd>
@@ -170,27 +168,18 @@ function JobDescription({ jobId }: { jobId: string }) {
 
 interface JobDetailPanelProps {
 	match: JobMatch | null;
-	progress: Record<string, number>;
-	passed: string[];
-	review: ApplicationReview;
-	onSelect: (id: string) => void;
-	showTimeline: boolean;
-	onBack: () => void;
-	onApply: (id: string) => void;
-	onClose: () => void;
+	applications: Applications;
+	/** The chat shows only what there is to check here, never the steps. */
+	inChat?: boolean;
 }
 
 export function JobDetailPanel({
 	match,
-	passed,
-	progress,
-	review,
-	onSelect,
-	showTimeline,
-	onBack,
-	onApply,
-	onClose,
+	applications,
+	inChat = false,
 }: JobDetailPanelProps) {
+	const { apply, passed, select, stateOf } = applications;
+	const onClose = () => select(null);
 	const { size } = useSizeContext();
 	const icons = useIcons();
 	const reduceMotion = useReducedMotion() ?? false;
@@ -198,8 +187,13 @@ export function JobDetailPanel({
 	const GlobeIcon = icons.globe;
 	const BackIcon = icons["arrow-left"];
 	const CloseIcon = icons.x;
-	const step = match ? progress[match.id] : undefined;
-	const isApplied = step === finishedStep;
+	const stage = match ? stateOf(match.id).stage : "none";
+	// Skipping a job, or putting it off, goes back to its description.
+	const showTimeline =
+		applications.showTimeline &&
+		(inChat ? stage === "resume" || stage === "form" : !canApply(stage));
+	const close = useRef(onClose);
+	close.current = onClose;
 
 	useEffect(() => {
 		if (!match) return;
@@ -209,11 +203,11 @@ export function JobDetailPanel({
 				!e.defaultPrevented &&
 				!(e.target instanceof Element && e.target.closest('[role="dialog"]'))
 			)
-				onClose();
+				close.current();
 		};
 		window.addEventListener("keydown", onKeyDown);
 		return () => window.removeEventListener("keydown", onKeyDown);
-	}, [match, onClose]);
+	}, [match]);
 
 	return (
 		<AnimatePresence>
@@ -260,7 +254,7 @@ export function JobDetailPanel({
 									size="icon-compact"
 									variant="ghost"
 									aria-label="Back to job details"
-									onClick={onBack}
+									onClick={() => select(match.id)}
 									className="-ml-1.5 mr-auto"
 								>
 									<BackIcon size={15} strokeWidth={1.6} />
@@ -305,30 +299,51 @@ export function JobDetailPanel({
 								</div>
 							</div>
 
-							{showTimeline && step !== undefined ? (
+							{showTimeline && inChat ? (
+								<div className="mt-7 pb-4">
+									{stage === "form" ? (
+										<FormReview
+											inPanel
+											job={match}
+											applicationId={stateOf(match.id).application?.id ?? ""}
+											applications={applications}
+										/>
+									) : (
+										<ResumeReview
+											job={match}
+											applicationId={stateOf(match.id).application?.id ?? ""}
+											applications={applications}
+										/>
+									)}
+								</div>
+							) : showTimeline ? (
 								<AnimatePresence initial={false} mode="wait">
-									{isApplied ? (
+									{stage === "sent" ? (
 										<ApplicationSuccess
 											key="success"
 											match={match}
-											salary={review.salary}
 											suggestions={jobs
 												.filter(
 													(job) =>
 														job.id !== match.id &&
 														!passed.includes(job.id) &&
-														progress[job.id] === undefined,
+														canApply(stateOf(job.id).stage),
 												)
 												.slice(0, 2)}
-											onSelect={onSelect}
-											onApply={onApply}
+											onSelect={select}
+											onApply={apply}
 										/>
 									) : (
-										<ApplicationTimeline
+										<motion.div
 											key="activity"
-											step={step}
-											review={review}
-										/>
+											className="mt-7 pb-4"
+											exit={{ opacity: 0, transition: spring.moderate.exit }}
+										>
+											<ApplicationTimeline
+												job={match}
+												applications={applications}
+											/>
+										</motion.div>
 									)}
 								</AnimatePresence>
 							) : (
@@ -373,17 +388,17 @@ export function JobDetailPanel({
 										)}
 									>
 										<JobFact
-											Icon={BriefcaseDuotone}
+											Icon={Briefcase}
 											label="Type"
 											value={match.employmentType}
 										/>
 										<JobFact
-											Icon={LevelDuotone}
+											Icon={SignalHigh}
 											label="Level"
 											value={match.level}
 										/>
 										<JobFact
-											Icon={MapPinDuotone}
+											Icon={MapPin}
 											label="Workplace"
 											value={match.workplaceType}
 										/>
@@ -398,8 +413,8 @@ export function JobDetailPanel({
 							<div className="shrink-0 pt-4">
 								<ApplicationButton
 									fullWidth
-									step={step}
-									onClick={() => onApply(match.id)}
+									stage={stage}
+									onClick={() => apply(match.id)}
 								/>
 							</div>
 						)}
@@ -412,13 +427,11 @@ export function JobDetailPanel({
 
 function ApplicationSuccess({
 	match,
-	salary,
 	suggestions,
 	onSelect,
 	onApply,
 }: {
 	match: JobMatch;
-	salary?: number;
 	suggestions: JobMatch[];
 	onSelect: (id: string) => void;
 	onApply: (id: string) => void;
@@ -522,12 +535,6 @@ function ApplicationSuccess({
 						<dd>{match.title}</dd>
 						<dt>Company</dt>
 						<dd>{match.companyName}</dd>
-						{salary !== undefined && (
-							<>
-								<dt>Expected salary</dt>
-								<dd>₹{salary.toLocaleString("en-IN")} per year</dd>
-							</>
-						)}
 					</dl>
 				</motion.div>
 			</div>
@@ -553,7 +560,10 @@ function ApplicationSuccess({
 									<CardDescription>{jobSubtitle(job)}</CardDescription>
 								</CardHeader>
 								<CardFooter>
-									<ApplicationButton onClick={() => onApply(job.id)} />
+									<ApplicationButton
+										stage="none"
+										onClick={() => onApply(job.id)}
+									/>
 								</CardFooter>
 							</Card>
 						))}

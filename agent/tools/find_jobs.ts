@@ -5,7 +5,7 @@ import { caller, convex, load } from "../lib/convex";
 
 export default defineTool({
 	description:
-		"Find open jobs for the person, best match first. Leave every filter out to get their top matches. matchScore is 0 to 100; don't compare scores from a search with scores from an unfiltered list. Returns no description: use get_job for that.",
+		"Find open jobs for the person, best match first. Leave every filter out to get their top matches. Jobs they already applied to, or are applying to now, are left out: use list_applications for those. matchScore is 0 to 100; don't compare scores from a search with scores from an unfiltered list. Returns no description: use get_job for that.",
 	label: { start: () => "Finding jobs" },
 	inputSchema: z.object({
 		search: z

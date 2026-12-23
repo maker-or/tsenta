@@ -71,6 +71,7 @@ export function AppSidebar() {
 										icon={icons[icon]}
 										isActive={active === label}
 										render={navLink(label)}
+										className="[&_svg]:size-[18px] data-[active=true]:[&_svg]:text-blue-500"
 									>
 										{label}
 									</SidebarMenuButton>

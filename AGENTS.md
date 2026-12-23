@@ -10,8 +10,24 @@ describe the real one, so don't design it unasked.
 
 - App shell: Fluid Functionalism `Sidebar` + `SidebarInset`, no topbar.
 - Home screen (`src/routes/_app/index.tsx`): monthly summary, composer, top matches, and
-  applications, on real Tsenta data. Keep the summary's timed shimmer. Do not
+  applications, all read through `convex/lib/tsenta.ts`. Keep the summary's timed shimmer. Do not
   add sections, controls, or copy without being asked.
+
+## Read this first: the app is not on the real Tsenta
+
+**Jobs, applications, profiles and the coin balance are made up right now.** They
+come from our own stand-in, because `TSENTA_MODE` is `sandbox`. Nothing done in the
+app reaches an employer or uses a real application. Only sign-in is real.
+
+- **Never set `TSENTA_MODE` to `live`, or call Tsenta's API any other way (curl, a
+  script, an MCP server), unless the user says so for that occasion.** Real
+  applications go to real employers in a person's name, and there are only about
+  200. They are saved for the final test.
+- Never present stand-in data as real, or a flow that works here as proven on Tsenta.
+- Don't add a second switch or fake data elsewhere: `TSENTA_MODE` is the only one.
+- To check which one is on: `bunx convex env get TSENTA_MODE`.
+- How it works: "The Tsenta sandbox". Going back: "Switching to the real Tsenta".
+  When the switch happens, update this section and rule 7 in `CLAUDE.md`.
 
 ## The one rule: Fluid Functionalism is the only UI library
 
@@ -32,6 +48,11 @@ describe the real one, so don't design it unasked.
 - Icons come through Fluid's icon slots (`useIcons()` from `@/lib/icon-context`,
   set in `FluidProvider`). Do not import icon components directly in feature
   code when a slot exists; use the named slot (e.g. `icons.check`).
+- Every icon is Keyline (https://keylineicons.com), always the **duotone** style
+  with round corners. `src/lib/icons-keyline.tsx` maps each slot to its drawing. For
+  an icon with no slot, run `bunx --bun shadcn@latest add @keyline/duotone/<name>`:
+  it lands in `src/components/icons/duotone/` as our own file. Don't install
+  `@keyline-icons/react`. Keep the 2px line, and use 16px or larger where you can.
 
 ### Installing components
 
@@ -81,7 +102,7 @@ component follows.
 | Accent | `--fluid-accent: #535151` on `<html>` (focus rings, switch track, selection, every accented detail) |
 | Shape / corners | `pill` (via `FluidProvider shape="pill"`) |
 | Size step | `default` (36px controls; compact is 28px) |
-| Icons | Fluid Functionalism icons (`icons={fluidIcons}`) |
+| Icons | Keyline duotone (`icons={keylineIcons}`) |
 | Font | Allo only (`allo-font` npm package, imported in `src/styles.css`): variable `wght` 100–900 + `opsz` 9–32 + `ROND`, so labels change weight without changing width. `--font-sans` and `--font-mono` are both `"Allo"` — do not add another font. Per user decision the weight tokens in `src/lib/font-weight.ts` sit heavier and rounder than registry defaults (normal 560 / semibold 720 / bold 880, all `ROND` 100) — a Fluid `--overwrite` reinstall reverts them, so reapply (the `.typeset` weights in `src/styles.css` match them too) |
 | Surfaces | The library's own ladder, nothing ad-hoc: page = `surface-1` (body in `styles.css`), sunken = `surface-2`, raised = `surface-3`–`8` paired with `shadow-surface-N`. Popups get their level from `Elevated`/substrate context (offset 2 popover/select, 4 dialog) via `SurfaceProvider` — never hard-code grays, whites, or shadows for a container |
 | Motion | Fluid hover + springs from `motion`; reduced motion follows the OS |
@@ -100,7 +121,13 @@ Convex tables without a reason to.
 - `convex/auth.ts` — sign-in with Tsenta's emailed 6-digit code, sessions,
   `requireUser`. Every public function takes `sessionToken` and checks it.
 - `convex/lib/tsenta.ts` — the only file that calls Tsenta. Refreshes the
-  hourly access token. Its `ReadTool` list is read-only on purpose.
+  hourly access token. `tsentaFor` only reads (`ReadTool`), `saveToProfile` saves
+  the person's own answers, and `runApproved` is the only way to act: it takes
+  the id of a recorded approval, not a job.
+- `convex/applications.ts` — the steps of applying, and `convex/approvals.ts` —
+  the yes behind each. See "Applying" below.
+- `convex/sandbox.ts`, `convex/http.ts`, `convex/lib/sandbox/` — our stand-in
+  for Tsenta, so building and testing never uses real applications. See below.
 - `convex/lib/crypto.ts` — AES-256-GCM. Tsenta access token, refresh token, and
   client id are always stored encrypted; the browser never receives them.
   Session tokens are stored as SHA-256 hashes.
@@ -109,12 +136,144 @@ Convex tables without a reason to.
 - `src/components/session.tsx`, `sign-in.tsx`, `dashboard-data.tsx` — the client
   side of the above.
 
+### Applying
+
+Apply → missing details → tailored resume, compared with the original → filled
+form, every answer editable → the last Apply.
+
+- Only a press of a button is a yes, never Mochi reading a message. Each press
+  writes one row in `approvals` (apply, resume, submit or stop) for one job or
+  application. The server uses it once, right before calling Tsenta.
+- A yes is for what was on screen: the browser sends back a fingerprint (`seen`)
+  of the resume or form, and the server refuses if it is different by then.
+- Some employers' forms can't pause. There, approving the resume sends it, so
+  the button says "Approve and send".
+- Starting an application turns on Tsenta's "review before submit" and turns off
+  automatic resume approval for that person. Never pass `sendWithoutReview`.
+- Tsenta guesses that a new person may work in the US without sponsorship, so the
+  app asks before their first application.
+- `convex/lib/profileQuestions.ts`, `resumeDiff.ts` and `employerForm.ts` turn
+  what Tsenta sends into questions, a comparison and a form.
+- `src/components/use-applications.ts` holds the state and checks Tsenta while
+  something is moving. `application-timeline.tsx` is the whole flow for one job,
+  used in the dashboard's job panel; `application-review.tsx` has its reviews.
+- In the chat, one application is one turn from Mochi. `chat-applications.tsx`
+  decides which turn each one belongs to, and `application-steps.tsx` draws it:
+  questions, the tailored resume to open and approve, then Review and Send. Steps
+  are only added; a finished one greys out. While work is under way the thinking
+  cloud is the only sign: Tsenta's own steps are never listed there, by choice.
+- The chat asks only what Mochi can't answer, one question at a time
+  (`question-steps.tsx`, on Fluid's `AskUserQuestions`, with Fluid's date picker
+  for dates). The whole form is only ever in the side panel, behind Review.
+- Salaries are asked in LPA (`salaryField` in `src/lib/inline-form.ts`).
+  `employerForm.ts` finds employers' text fields that really ask for a salary or
+  a date, gives the person the right control, and writes the answer back as text:
+  "12.5 LPA" (or 1250000 where the field is an amount) and "11 January 2027". A
+  field that names its own unit, like USD, is left as it is.
+- Mochi's "I'm on it" is held back until the application has really started, and
+  replaced by the reason if it didn't. A press never ends in nothing: it shows a
+  step, the thinking cloud, or why there is neither. "Try again" shows only when
+  it could work: the server marks a final no with the `refused` error code.
+- `approvals.give` refuses a second yes for something already done.
+- Only a clear no from Tsenta settles a yes as `failed`. A broken answer is `unknown`,
+  since it may have worked: never report that as "nothing happened".
+- What they approved is compared once more right before Tsenta is asked to act
+  (`check` in `runApproved`). Tsenta takes no version with an approval, so a change in
+  that last moment can't be ruled out.
+- A press in the chat carries the job's id as a second part of its message
+  (`src/lib/apply-press.ts`). Never find the job by the words: two can be the same.
+
+### The Tsenta sandbox
+
+`TSENTA_MODE` in Convex picks where tools run: `sandbox` (our stand-in) or `live`
+(the real Tsenta). It is required, so no deployment picks one by accident. Keep
+development on `sandbox`. **Don't switch to `live` without the user saying so:**
+their real applications are saved for the final test. Sign-in always uses the
+real Tsenta, because it proves who the person is and costs nothing.
+
+The stand-in has made-up jobs and a made-up person (Sam Rivera), the same paths,
+errors and statuses as Tsenta, and Tsenta's own published input rules
+(`schemas.json`). Waits are seconds, not minutes. A new person starts with 25
+applications and a profile missing its address, ZIP code and preferences. Each
+job shows a different path:
+
+| Job | What happens |
+| --- | --- |
+| Frontend Engineer, Lanternfield | Can pause on the filled form, nothing left to answer |
+| Product Engineer, Pebble & Oak | Always pauses: three required questions left |
+| Design Engineer, Marlow Studio | Can't pause: approving the resume sends it |
+| Full Stack Engineer, Northbay Freight | Fails on the last step and refunds |
+| UI Engineer, Cinder Analytics | Refused: posting closed |
+| Web Developer, City of Fernhill | Refused: Tsenta doesn't support the system |
+
+`bunx convex run sandbox:reset` starts everyone over; add `'{"remaining": 0}'` to
+test running out. What it answers to reads was checked against real replies. What
+it answers to applying, approving, sending and skipping is still a guess, listed at
+the top of `convex/lib/sandbox/tools.ts`: check it with one real application. It
+has no PDF, cover letter, inbox or rate limits, and answers an option it doesn't
+handle with an error instead of ignoring it.
+
+### Switching to the real Tsenta
+
+Only when the user asks. The switch is one setting, and **nothing has to be deleted**:
+the stand-in refuses every call unless the mode is `sandbox`.
+
+Before:
+
+1. Look through `TO-DESIGN.md` with the user, the flow problems (F) first.
+2. Make sure you are on the right deployment. The setting is per deployment, so
+   development can stay on `sandbox` while another one is `live`.
+3. Tell the user that applying changes two settings on their Tsenta account: "review
+   before submit" goes on and automatic resume approval goes off. They stay that way
+   even if the job is refused. What they were is in `preferencesBefore` on the
+   approval that changed them. Nothing puts them back yet.
+
+Switch, and switch back, with:
+
+```bash
+bunx convex env set TSENTA_MODE live
+bunx convex env set TSENTA_MODE sandbox
+```
+
+After:
+
+1. Look only, first: jobs, balance and applications should be the person's own. If it
+   says the connection ended, they sign in again. A yes given in one mode never works
+   in the other, and the sandbox's applications don't show.
+2. Send one real application, to a job the user picks, with the user pressing the
+   buttons. Compare each reply with the guesses listed at the top of
+   `convex/lib/sandbox/tools.ts`, and correct both the app and the stand-in.
+3. Real waits are minutes, not seconds, and failures have Tsenta's own wording. Check
+   `refusal()` in `convex/applications.ts`, which sorts them by their words.
+
+### Deleting the stand-in
+
+Not needed to go live, and testing without it uses real applications. If the user
+still wants it gone, go in this order, or Convex refuses the new schema:
+
+1. On every deployment, set the mode to `live` and run
+   `bunx convex run sandbox:reset`. It deletes every approval and mark made in the
+   sandbox and prints how many. Run it again: go on only when `approvals`, `users` and
+   `sandboxApplications` are all 0. Then clear `sandboxApplications` and `sandboxAccounts` in the Convex
+   dashboard. Never clear `users`, `sessions`, `connections` or `approvals`.
+2. In `convex/lib/tsenta.ts`, remove the `sandbox` branch in `connect`, move
+   `TOOLS_PATH` there from `sandbox/access.ts`, and fix the comment at the top.
+3. Delete `convex/sandbox.ts`, `convex/lib/sandbox/` and `convex/http.ts`. If
+   `http.ts` has other routes by then, remove only the stand-in's.
+4. In `convex/schema.ts`, remove both sandbox tables, `sandboxStatus` and `fields`,
+   and leave only `live` in `tsentaMode`. Do the same for `TSENTA_MODE` in
+   `convex/convex.config.ts`. Keep the setting and the `mode` field: approvals use them.
+5. Remove `resolveJsonModule` from `convex/tsconfig.json`, and these sandbox sections
+   here and in `CLAUDE.md`.
+6. `grep -rni sandbox convex src agent` should find only generated files. Then run
+   `bunx convex dev --once`, `bunx tsc --noEmit`, `bunx tsc --noEmit -p convex` and the
+   build.
+
 Rules:
 
 - Never log or return tokens, codes, or raw Tsenta responses. Log field names.
 - Applications are real. Applying needs the person's recorded yes for that
-  exact job, checked on the server and not only in a prompt. Until that exists,
-  `APPLY_ENABLED` in `application-timeline.tsx` stays `false`.
+  exact job, checked on the server and not only in a prompt.
 - Never show a failed or missing number as zero.
 
 Environment: `.env.local` holds `CONVEX_DEPLOYMENT` and `VITE_CONVEX_URL` (the
@@ -138,9 +297,11 @@ in `node_modules/eve/docs/` before changing it.
   add `localDev()`: it can open every user's chat.
 - `agent/tools/*.ts` — one file per tool. The user always comes from the session,
   never from the model's input.
+- Mochi's job searches leave out jobs the person has applied to or is applying to
+  (`findJobs` in `convex/agent.ts`). Failed and skipped ones still show.
 - `convex/agent.ts` — what those tools call. It needs `AGENT_SECRET`, so Tsenta
-  tokens never leave Convex. Read-only: applying needs an approval recorded on
-  the server first.
+  tokens never leave Convex. Read-only: `offer_application` only shows a job with
+  its Apply button, and the person's press does the rest.
 
 Server-only secrets for the agent, in `.env.local` and on Vercel:
 `AI_GATEWAY_API_KEY` (`ANTHROPIC_API_KEY` for Haiku) and `AGENT_SECRET` (the same value as in Convex). Never give
@@ -151,6 +312,12 @@ The interface:
 - `src/components/agent-chat.tsx` — the conversation, on `useEveAgent` from
   `eve/react` with the session token as `auth.bearer`. Fluid's `MessageScroller`,
   `ChatMessage` and `InputMessage`; what `find_jobs` returns shows as job cards.
+- `src/components/inline-form.tsx` — a form drawn from Fluid's fields, used in the
+  side panel. In the chat, the questions Mochi asks with the `show_form` tool are
+  shown by `question-steps.tsx`, one at a time. The kinds of field, and the checks both the
+  browser and the tool run on the answers, are in `src/lib/inline-form.ts`; the
+  guide Mochi picks them with is in the tool's description. To add a kind, change
+  all three. The form only collects answers, nothing is saved to Tsenta.
 - `src/components/mochi-thinking.tsx` — the cloud with three dots, our own design
   in place of Fluid's `ThinkingIndicator`. It is the only sign that Mochi is
   working: tool steps are not shown, by choice. Mochi's two greens, with a dot

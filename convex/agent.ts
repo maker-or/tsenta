@@ -17,6 +17,8 @@ import { asLabel, asNumber, asRecord, asRecords, asString } from "./lib/parse";
 import { tsentaFor } from "./lib/tsenta";
 
 const MAX_DESCRIPTION = 12_000;
+/** Why Tsenta found nothing, when it is not about which jobs there are. */
+const CANNOT_SEARCH = ["NO_PROFILE", "TEMPORARILY_UNAVAILABLE"];
 
 async function requireAgent(secret: string) {
 	// Comparing hashes keeps the timing independent of the secret.
@@ -62,6 +64,36 @@ function jobFacts(raw: Record<string, unknown>) {
 	};
 }
 
+/**
+ * The jobs this person has applied to, or is applying to now. One that failed or
+ * was skipped can be applied to again, so it isn't here.
+ */
+async function appliedJobIds(
+	callTool: Awaited<ReturnType<typeof tsentaFor>>,
+): Promise<string[]> {
+	const ids = new Set<string>();
+	const seen = new Set<string | null>();
+	for (let page = 1; ; page++) {
+		const result = await callTool("list-applications", {
+			page,
+			limit: 100,
+			includeCounts: false,
+		});
+		const rows = result.applications ?? result.items ?? result.rows;
+		if (!Array.isArray(rows)) throw unexpected("list-applications", result);
+		const before = seen.size;
+		for (const row of asRecords(rows)) {
+			seen.add(asString(row.applicationId));
+			const id = asString(row.listingId);
+			const status = asString(row.status);
+			if (id && status !== "FAILED" && status !== "SKIPPED") ids.add(id);
+		}
+		// A page with nothing new on it means Tsenta is repeating itself.
+		if (result.hasMore !== true || seen.size === before) return [...ids];
+	}
+}
+
+/** Jobs still open to this person: the ones they applied to are left out. */
 export const findJobs = action({
 	args: {
 		...caller,
@@ -74,18 +106,27 @@ export const findJobs = action({
 	},
 	handler: async (ctx, { secret, userId, ...filters }) => {
 		const callTool = await tsentaForAgent(ctx, { secret, userId });
-		const result = await callTool("get-job-recommendations", filters);
+		const applied = await appliedJobIds(callTool);
+		const result = await callTool("get-job-recommendations", {
+			...filters,
+			...(applied.length > 0 && { excludeJobIds: applied }),
+		});
+		const reason = asString(result.zeroResultReason) ?? "";
 		const facts = new Map(
 			asRecords(result.jobs).map((raw) => [asString(raw.id), jobFacts(raw)]),
 		);
-		const jobs = parseJobs(result).map((job) => ({
-			...job,
-			...facts.get(job.id),
-		}));
+		const jobs = parseJobs(result)
+			// Never rely on Tsenta alone for this.
+			.filter((job) => !applied.includes(job.id))
+			.map((job) => ({ ...job, ...facts.get(job.id) }));
 		return {
 			jobs,
 			hasMore: result.hasMore === true,
-			emptyMessage: jobs.length ? null : emptyJobsMessage(result),
+			emptyMessage: jobs.length
+				? null
+				: applied.length > 0 && !CANNOT_SEARCH.includes(reason)
+					? "Nothing new for this search. Jobs they already applied to are left out."
+					: emptyJobsMessage(result),
 		};
 	},
 });
@@ -143,7 +184,9 @@ export const listApplications = action({
 				title: asString(row.jobTitle) ?? asString(row.title),
 				companyName: asString(row.companyName) ?? asString(row.company),
 				status: asString(row.statusLabel) ?? asLabel(row.status),
-				statusMessage: asString(row.statusMessage),
+				statusMessage:
+					asString(asRecord(row.statusMessage)?.title) ??
+					asString(row.statusMessage),
 			})),
 			counts: asRecord(result.counts),
 		};

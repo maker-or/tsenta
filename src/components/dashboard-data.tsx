@@ -25,7 +25,11 @@ export type Part<T> =
 
 type Dashboard = {
 	[K in keyof DashboardData]: Part<Loaded<DashboardData[K]>>;
-} & { reload: () => void };
+} & {
+	reload: () => void;
+	/** Applications left, after something used one or gave one back. */
+	updateBalance: (balance: number) => void;
+};
 
 export type JobMatch = Loaded<DashboardData["jobs"]>["items"][number];
 
@@ -73,6 +77,10 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
 		};
 	}, [reload]);
 
+	const updateBalance = useCallback((balance: number) => {
+		setData((old) => old && { ...old, balance: { ok: true, data: balance } });
+	}, []);
+
 	const value = useMemo<Dashboard>(() => {
 		function part<K extends keyof DashboardData>(
 			key: K,
@@ -90,12 +98,12 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
 		return {
 			jobs: part("jobs"),
 			balance: part("balance"),
-			applications: part("applications"),
 			months: part("months"),
 			firstName: part("firstName"),
 			reload,
+			updateBalance,
 		};
-	}, [data, error, reload]);
+	}, [data, error, reload, updateBalance]);
 
 	return (
 		<DashboardContext.Provider value={value}>

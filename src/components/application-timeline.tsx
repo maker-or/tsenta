@@ -1,200 +1,101 @@
 import { motion, useReducedMotion } from "motion/react";
-import { type CSSProperties, useEffect, useId, useState } from "react";
+import type { CSSProperties } from "react";
+import {
+	DetailsReview,
+	FailureNote,
+	FormReview,
+	ResumeReview,
+} from "@/components/application-review";
+import type { JobMatch } from "@/components/dashboard-data";
 import { TsentaMark } from "@/components/tsenta-logo";
 import { Button } from "@/components/ui/button";
-import { Field, FieldError, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
 import { ThinkingStep } from "@/components/ui/thinking-steps";
-import { fontWeights } from "@/lib/font-weight";
+import {
+	type ApplicationState,
+	type Applications,
+	canApply,
+	isWorking,
+	needsPerson,
+} from "@/components/use-applications";
 import { IconProvider } from "@/lib/icon-context";
-import { fluidIcons } from "@/lib/icons-fluid";
+import { keylineIcons } from "@/lib/icons-keyline";
 import { spring } from "@/lib/springs";
 import { cn } from "@/lib/utils";
 
-const salaryStep = [
-	"Confirm expected salary",
-	"Review required",
-	"Confirmed expected salary",
-] as const;
-const steps = [
-	[
-		"Review job description",
-		"Reviewing the job description",
-		"Reviewed the job description",
-	],
-	[
-		"Find key requirements",
-		"Finding key requirements",
-		"Identified key requirements",
-	],
-	[
-		"Tailor resume summary",
-		"Tailoring the resume summary",
-		"Updated the resume summary",
-	],
-	[
-		"Prioritize relevant skills",
-		"Prioritizing relevant skills",
-		"Prioritized relevant skills",
-	],
-	[
-		"Open the application form",
-		"Opening the application form",
-		"Opened the application form",
-	],
-	salaryStep,
-	["Fill in your details", "Filling in your details", "Filled in your details"],
-	["Attach your resume", "Attaching your resume", "Attached your resume"],
-	[
-		"Submit application",
-		"Submitting your application",
-		"Submitted your application",
-	],
-] as const;
+type StepId =
+	| "starting"
+	| "details"
+	| "tailoring"
+	| "resume"
+	| "filling"
+	| "form"
+	| "sending";
 
-const reviewStep = steps.indexOf(salaryStep);
+/** While it is happening, and once it is done. */
+const STEPS: Record<StepId, readonly [string, string]> = {
+	starting: ["Getting your details ready", "Your details are ready"],
+	details: ["Your details are needed", "Your details are ready"],
+	tailoring: ["Tailoring your resume", "Tailored your resume"],
+	resume: ["Your new resume is ready", "You approved your resume"],
+	filling: ["Filling in the application", "Filled in the application"],
+	form: ["Check your answers", "You checked your answers"],
+	sending: ["Sending your application", "Sent your application"],
+};
+
+// One pass of the highlight across the step that is running.
 const STEP_MS = 2400;
 const SETTLE_EASE = [0.23, 1, 0.32, 1] as const;
-export const finishedStep = steps.length;
 
-/**
- * Off until applying goes through Tsenta with the user's recorded approval.
- * The run below is a simulation: on real jobs it would claim an application was
- * sent when none was.
- */
-export const APPLY_ENABLED: boolean = false;
+function buttonLabel(stage: ApplicationState["stage"]) {
+	if (canApply(stage)) return "Apply";
+	if (needsPerson(stage)) return "Review required";
+	if (isWorking(stage)) return "Applying";
+	if (stage === "sent") return "Applied";
+	return stage === "other" ? "In progress" : "Not sent";
+}
 
 export function ApplicationButton({
-	step,
+	stage,
 	onClick,
 	fullWidth = false,
+	short = false,
 }: {
-	step?: number;
+	stage: ApplicationState["stage"];
 	onClick: () => void;
 	fullWidth?: boolean;
+	/** Leaves room for the job beside it on a phone. */
+	short?: boolean;
 }) {
-	const review = step === reviewStep;
-	const applying = isApplying(step);
-	const tint = review ? "var(--color-orange-500)" : "var(--color-green-500)";
+	const fresh = canApply(stage);
+	const tint =
+		needsPerson(stage) || stage === "failed" || stage === "problem"
+			? "var(--color-orange-500)"
+			: "var(--color-green-500)";
 	return (
 		<Button
 			variant="secondary"
 			size={fullWidth ? "default" : "compact"}
-			disabled={!APPLY_ENABLED}
 			onClick={onClick}
 			style={
-				applying
-					? ({
+				fresh
+					? undefined
+					: ({
 							color: `color-mix(in oklab, ${tint} 62%, var(--foreground))`,
 							borderColor: `color-mix(in oklab, ${tint} 35%, transparent)`,
 							"--tint": `color-mix(in oklab, ${tint} 16%, transparent)`,
 							"--tint-hover": `color-mix(in oklab, ${tint} 24%, transparent)`,
 						} as CSSProperties)
-					: undefined
 			}
 			className={cn(
 				"border",
 				fullWidth && "h-11 w-full rounded-full",
-				!applying &&
+				fresh &&
 					"border-border text-foreground [--tint:transparent] [--tint-hover:color-mix(in_oklab,var(--color-green-500)_16%,transparent)] hover:border-green-500/35 hover:text-[color:color-mix(in_oklab,var(--color-green-500)_62%,var(--foreground))] focus-visible:border-green-500/35 focus-visible:text-[color:color-mix(in_oklab,var(--color-green-500)_62%,var(--foreground))] focus-visible:[--tint:var(--tint-hover)]",
 			)}
 		>
-			{review ? "Review required" : applying ? "Applying" : "Apply"}
+			{short && needsPerson(stage) ? "Review" : buttonLabel(stage)}
 		</Button>
 	);
-}
-
-export function isApplying(step: number | undefined) {
-	return step !== undefined && step < finishedStep;
-}
-
-// Local demo progress continues independently for each match while the panel is closed.
-export function useApplications() {
-	const [selectedMatchId, setSelectedMatchId] = useState<string | null>(null);
-	const [reviewOpen, setReviewOpen] = useState(true);
-	const [showTimeline, setShowTimeline] = useState(false);
-	const [runs, setRuns] = useState<
-		Record<string, { start: number; salary?: number }>
-	>({});
-	const [now, setNow] = useState(0);
-	const progress: Record<string, number> = {};
-	let next = Infinity;
-	for (const [id, { start, salary }] of Object.entries(runs)) {
-		const limit = salary === undefined ? reviewStep : finishedStep;
-		const step = Math.min(limit, Math.floor((now - start) / STEP_MS));
-		progress[id] = step;
-		if (step < limit) next = Math.min(next, start + (step + 1) * STEP_MS);
-	}
-	useEffect(() => {
-		if (!Number.isFinite(next)) return;
-		const timer = window.setTimeout(
-			() => setNow(Math.max(next, Date.now())),
-			Math.max(0, next - Date.now()),
-		);
-		return () => window.clearTimeout(timer);
-	}, [next]);
-
-	const [passed, setPassed] = useState<string[]>([]);
-	function pass(id: string) {
-		setPassed((prev) => [...prev, id]);
-		if (selectedMatchId === id) select(null);
-		setRuns((prev) => {
-			const next = { ...prev };
-			delete next[id];
-			return next;
-		});
-	}
-	function applyAll(ids: string[]) {
-		const [first] = ids;
-		if (!first) return;
-		const start = Date.now();
-		setNow(start);
-		setRuns((prev) => {
-			const updated = { ...prev };
-			for (const id of ids) {
-				if (!isApplying(progress[id])) updated[id] = { start };
-			}
-			return updated;
-		});
-		setSelectedMatchId(first);
-		setReviewOpen(true);
-		setShowTimeline(true);
-	}
-	function apply(id: string) {
-		applyAll([id]);
-	}
-	function confirmSalary(id: string, salary: number) {
-		if (progress[id] !== reviewStep) return;
-		const resumed = Date.now();
-		setNow(resumed);
-		// Resume at the next checkpoint, excluding time spent waiting for review.
-		setRuns((prev) => ({
-			...prev,
-			[id]: { start: resumed - (reviewStep + 1) * STEP_MS, salary },
-		}));
-	}
-	function select(id: string | null) {
-		setSelectedMatchId(id);
-		setShowTimeline(false);
-	}
-	return {
-		selectedMatchId,
-		showTimeline,
-		progress,
-		applyAll,
-		pass,
-		passed,
-		apply,
-		select,
-		review: {
-			open: reviewOpen,
-			setOpen: setReviewOpen,
-			salary: selectedMatchId ? runs[selectedMatchId]?.salary : undefined,
-			onConfirm: (salary: number) => {
-				if (selectedMatchId) confirmSalary(selectedMatchId, salary);
-			},
-		},
-	};
 }
 
 function BrandedProgress() {
@@ -293,88 +194,63 @@ function ReviewStepMark() {
 }
 
 const activityIcons = {
-	...fluidIcons,
+	...keylineIcons,
 	loader: BrandedProgress,
 	"circle-alert": ReviewStepMark,
 	check: CompletedStepMark,
 };
 
-export type ApplicationReview = ReturnType<typeof useApplications>["review"];
-
-function SalaryReview({ open, setOpen, onConfirm }: ApplicationReview) {
-	const [amount, setAmount] = useState("");
-	const [invalid, setInvalid] = useState(false);
-	const id = useId();
-	if (!open)
-		return (
-			<Button
-				size="compact"
-				variant="secondary"
-				className="mt-1 self-start"
-				onClick={() => setOpen(true)}
-			>
-				Add expected salary
-			</Button>
-		);
-	return (
-		<form
-			className="mt-1 mb-2 flex flex-col gap-3"
-			onSubmit={(event) => {
-				event.preventDefault();
-				const value = amount.trim();
-				const salary = Number(value.replaceAll(",", ""));
-				if (
-					(!/^\d+$/.test(value) &&
-						value !== salary.toLocaleString("en-IN") &&
-						value !== salary.toLocaleString("en-US")) ||
-					!Number.isSafeInteger(salary) ||
-					salary < 1
-				) {
-					setInvalid(true);
-					return;
-				}
-				onConfirm(salary);
-			}}
-		>
-			<Field data-invalid={invalid || undefined}>
-				<FieldLabel htmlFor={id}>
-					What’s your expected annual salary in INR?
-				</FieldLabel>
-				<Input
-					id={id}
-					inputMode="numeric"
-					autoComplete="off"
-					placeholder="e.g. 12,00,000"
-					aria-invalid={invalid}
-					aria-required="true"
-					value={amount}
-					onChange={(event) => {
-						setAmount(event.target.value);
-						setInvalid(false);
-					}}
-				/>
-				{invalid && (
-					<FieldError>Enter a positive amount in whole rupees.</FieldError>
-				)}
-			</Field>
-			<div className="flex items-center justify-end gap-2">
-				<Button type="button" variant="ghost" onClick={() => setOpen(false)}>
-					Later
-				</Button>
-				<Button type="submit">Continue</Button>
-			</div>
-		</form>
-	);
+/** The steps up to where it is now. An employer's form that can't pause has fewer. */
+function stepsFor({ stage, application }: ApplicationState): StepId[] {
+	const review: StepId[] = application?.pausesOnForm
+		? ["filling", "form"]
+		: stage === "form"
+			? ["form"]
+			: [];
+	const all: StepId[] = [
+		stage === "starting" ? "starting" : "details",
+		"tailoring",
+		"resume",
+		...review,
+		"sending",
+	];
+	const now = all.indexOf(stage as StepId);
+	return now < 0 ? all : all.slice(0, now + 1);
 }
 
+/** One job's application, wherever it is: the panel, or a reply from Mochi. */
 export function ApplicationTimeline({
-	step,
-	review: salaryReview,
+	job,
+	applications,
 }: {
-	step: number;
-	review: ApplicationReview;
+	job: JobMatch;
+	applications: Applications;
 }) {
 	const reduced = useReducedMotion();
+	const state = applications.stateOf(job.id);
+	const { stage, application, problem } = state;
+	if (canApply(stage)) return null;
+	if (stage === "failed" || stage === "problem") {
+		return (
+			<FailureNote
+				job={job}
+				problem={problem}
+				applicationId={application?.id}
+				applications={applications}
+			/>
+		);
+	}
+	if (stage === "other") {
+		return (
+			<p className="text-muted-foreground">
+				{application?.status ?? "In progress"}. Open Tsenta to carry on with
+				this one.
+			</p>
+		);
+	}
+	const steps = stepsFor(state);
+	const waiting = needsPerson(stage);
+	const review = { job, applications, applicationId: application?.id ?? "" };
 
 	return (
 		<motion.section
@@ -387,52 +263,43 @@ export function ApplicationTimeline({
 			initial={{ opacity: 0, y: reduced ? 0 : 6 }}
 			animate={{ opacity: 1, y: 0 }}
 			transition={spring.moderate}
-			className="mt-7 pb-4"
 			style={{ "--step-ms": `${STEP_MS}ms` } as CSSProperties}
 		>
-			<h3
-				className="mb-5 text-lg tracking-tight"
-				style={{ fontVariationSettings: fontWeights.semibold }}
-			>
-				Activity
-			</h3>
-			<output className="sr-only">{steps[step][1]}</output>
+			<output className="sr-only">
+				{STEPS[steps[steps.length - 1]][stage === "sent" ? 1 : 0]}
+			</output>
 			<IconProvider icons={activityIcons}>
 				<div>
-					{steps.map(([pending, loading, complete], index) => {
-						if (index > step) return null;
-						const active = step === index;
-						const completed = step > index;
-						const review = active && index === reviewStep;
+					{steps.map((step, index) => {
+						const last = index === steps.length - 1;
+						const active = last && stage !== "sent";
 						return (
 							<div
-								key={pending}
+								key={step === "starting" ? "details" : step}
 								data-application-step={
-									completed ? "complete" : review ? "review" : "active"
+									!active ? "complete" : waiting ? "review" : "active"
 								}
 							>
 								<ThinkingStep
-									label={completed ? complete : active ? loading : pending}
-									description={
-										completed && index === reviewStep && salaryReview.salary
-											? `₹${salaryReview.salary.toLocaleString("en-IN")} per year`
-											: undefined
-									}
-									icon={
-										review ? "circle-alert" : completed ? "check" : "loader"
-									}
-									status={completed || review ? "complete" : "active"}
-									isLast={index === step}
+									label={STEPS[step][active ? 0 : 1]}
+									icon={!active ? "check" : waiting ? "circle-alert" : "loader"}
+									status={active && !waiting ? "active" : "complete"}
+									isLast={last}
 									delay={0}
 									className="application-step"
-								>
-									{review && <SalaryReview {...salaryReview} />}
-								</ThinkingStep>
+								/>
 							</div>
 						);
 					})}
 				</div>
 			</IconProvider>
+			{waiting && (
+				<div className="mt-4">
+					{stage === "details" && <DetailsReview applications={applications} />}
+					{stage === "resume" && <ResumeReview {...review} />}
+					{stage === "form" && <FormReview {...review} />}
+				</div>
+			)}
 		</motion.section>
 	);
 }

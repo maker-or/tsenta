@@ -3,7 +3,6 @@ import { useEffect } from "react";
 import { AccountLine } from "@/components/account-line";
 import { useAskAgent } from "@/components/agent-prompt";
 import { asHomeTab, type HomeTab } from "@/components/app-sidebar";
-import { useApplications } from "@/components/application-timeline";
 import { CoinBadge } from "@/components/coin-badge";
 import { useDashboard, useJobs } from "@/components/dashboard-data";
 import { HireMeState } from "@/components/hire-me-state";
@@ -12,6 +11,10 @@ import { JobSearchComposer } from "@/components/job-search-composer";
 import { MonthlySummary } from "@/components/monthly-summary";
 import { TopMatches } from "@/components/top-matches";
 import { Button } from "@/components/ui/button";
+import {
+	jobFromApplication,
+	useApplications,
+} from "@/components/use-applications";
 import { YourApplicationsSection } from "@/components/your-applications-section";
 import { useIcons } from "@/lib/icon-context";
 
@@ -32,17 +35,14 @@ function Home() {
 	const jobs = useJobs();
 	const { balance } = useDashboard();
 	const coins = balance.status === "ready" ? balance.data : null;
-	const {
-		selectedMatchId,
-		showTimeline,
-		progress,
-		apply,
-		select,
-		review,
-		passed,
-	} = applications;
+	const { selectedMatchId, select } = applications;
 	const selectedMatch =
-		jobs.find((match) => match.id === selectedMatchId) ?? null;
+		jobs.find((match) => match.id === selectedMatchId) ??
+		jobFromApplication(
+			applications.rows?.find(
+				(row) => selectedMatchId !== null && row.jobId === selectedMatchId,
+			),
+		);
 
 	const browsing = activeNav === "Browse jobs";
 	const isPlaceholder = activeNav !== "Dashboard" && !browsing;
@@ -91,23 +91,15 @@ function Home() {
 							onBrowse={() => navigate({ search: { tab: "Browse jobs" } })}
 						/>
 
-						{!browsing && <YourApplicationsSection />}
+						{!browsing && (
+							<YourApplicationsSection applications={applications} />
+						)}
 						<AccountLine />
 					</div>
 				)}
 			</div>
 
-			<JobDetailPanel
-				match={selectedMatch}
-				progress={progress}
-				passed={passed}
-				review={review}
-				onSelect={select}
-				showTimeline={showTimeline}
-				onApply={apply}
-				onBack={() => select(selectedMatchId)}
-				onClose={() => select(null)}
-			/>
+			<JobDetailPanel match={selectedMatch} applications={applications} />
 		</div>
 	);
 }

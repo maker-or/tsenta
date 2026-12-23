@@ -5,7 +5,11 @@ export type AppErrorCode =
 	| "reconnect"
 	| "code_expired"
 	| "tsenta"
-	| "unavailable";
+	/** Tsenta said no, and asking again won't change that. */
+	| "refused"
+	| "unavailable"
+	| "busy"
+	| "changed";
 
 /** An error whose message is safe to show the user. */
 export function appError(code: AppErrorCode, message: string) {

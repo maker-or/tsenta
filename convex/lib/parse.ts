@@ -10,8 +10,19 @@ export function asString(value: unknown): string | null {
 	return typeof value === "string" && value.trim() ? value.trim() : null;
 }
 
+/** Text, or a number written out. */
+export function asText(value: unknown): string | null {
+	return typeof value === "number" && Number.isFinite(value)
+		? String(value)
+		: asString(value);
+}
+
 export function asNumber(value: unknown): number | null {
 	return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+
+export function asBoolean(value: unknown): boolean | undefined {
+	return typeof value === "boolean" ? value : undefined;
 }
 
 export function asRecords(value: unknown): Record<string, unknown>[] {
