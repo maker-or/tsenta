@@ -312,6 +312,12 @@ frontend's). Convex functions do not read `.env.local`; their secrets are set
 with `bunx convex env set NAME` and declared in `convex/convex.config.ts`.
 `TOKEN_ENCRYPTION_KEY` is one per deployment. Losing it signs everyone out.
 
+Production: https://tsenta-nine.vercel.app, with its own Convex deployment and secrets.
+Every push to `main` deploys both: `buildCommand` in `vercel.json` builds the site, then
+pushes `convex/` to production with `CONVEX_DEPLOY_KEY`, set only for Vercel's production
+builds. So a schema change must fit the data already there, or the deployment fails.
+Previews have no settings of their own: they build, but nobody can sign in to them.
+
 ## Agent: eve
 
 The chat agent is an [eve](https://eve.dev) agent in `agent/`, on the AI SDK,
