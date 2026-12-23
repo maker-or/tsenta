@@ -8,11 +8,9 @@ import {
 	CompletedMark,
 } from "@/components/application-timeline";
 import { type JobMatch, useJobs } from "@/components/dashboard-data";
-import {
-	BriefcaseDuotone,
-	LevelDuotone,
-	MapPinDuotone,
-} from "@/components/duotone-icons";
+import { Briefcase } from "@/components/icons/duotone/briefcase";
+import { MapPin } from "@/components/icons/duotone/map-pin";
+import { SignalHigh } from "@/components/icons/duotone/signal-high";
 import { errorMessage, useSession } from "@/components/session";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -97,7 +95,7 @@ function JobFact({
 	label,
 	value,
 }: {
-	Icon: typeof BriefcaseDuotone;
+	Icon: typeof Briefcase;
 	label: string;
 	value: string | null;
 }) {
@@ -105,7 +103,7 @@ function JobFact({
 	return (
 		<>
 			<dt className="flex items-center gap-2 text-muted-foreground">
-				<Icon size={15} className="shrink-0" />
+				<Icon size={16} className="shrink-0" />
 				<span>{label}</span>
 			</dt>
 			<dd className="text-foreground">{value}</dd>
@@ -390,17 +388,17 @@ export function JobDetailPanel({
 										)}
 									>
 										<JobFact
-											Icon={BriefcaseDuotone}
+											Icon={Briefcase}
 											label="Type"
 											value={match.employmentType}
 										/>
 										<JobFact
-											Icon={LevelDuotone}
+											Icon={SignalHigh}
 											label="Level"
 											value={match.level}
 										/>
 										<JobFact
-											Icon={MapPinDuotone}
+											Icon={MapPin}
 											label="Workplace"
 											value={match.workplaceType}
 										/>

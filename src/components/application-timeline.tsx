@@ -18,7 +18,7 @@ import {
 	needsPerson,
 } from "@/components/use-applications";
 import { IconProvider } from "@/lib/icon-context";
-import { fluidIcons } from "@/lib/icons-fluid";
+import { keylineIcons } from "@/lib/icons-keyline";
 import { spring } from "@/lib/springs";
 import { cn } from "@/lib/utils";
 
@@ -194,7 +194,7 @@ function ReviewStepMark() {
 }
 
 const activityIcons = {
-	...fluidIcons,
+	...keylineIcons,
 	loader: BrandedProgress,
 	"circle-alert": ReviewStepMark,
 	check: CompletedStepMark,

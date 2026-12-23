@@ -12,11 +12,12 @@ Read `AGENTS.md` first. It is the source of truth for this repo. Short version:
    do not install any other component library (stock shadcn, Radix wrappers,
    MUI, Chakra, etc.). Components live in `src/components/ui/`; install more
    with `npx shadcn@latest add @fluid/base/<name> --overwrite`.
-   Icons only through Fluid icon slots (`useIcons()` from `@/lib/icon-context`).
+   Icons only through Fluid icon slots (`useIcons()` from `@/lib/icon-context`),
+   drawn with Keyline duotone (`src/lib/icons-keyline.tsx`).
 3. **Pinned design settings** (set in `src/components/fluid-root.tsx`,
    `src/components/providers.tsx`, and on `<html>` in `src/routes/__root.tsx`):
    light theme by default (`D` flips light/dark), accent `#535151`
-   (`--fluid-accent`), pill corners, default size step, Fluid icons, and
+   (`--fluid-accent`), pill corners, default size step, Keyline duotone icons, and
    Allo as the only font (`allo-font` package in `src/styles.css`).
    Change values only there.
 4. **Stack**: TanStack Start + Vite + React 19 + Tailwind v4 + Biome, bun as

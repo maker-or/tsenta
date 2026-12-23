@@ -48,6 +48,11 @@ app reaches an employer or uses a real application. Only sign-in is real.
 - Icons come through Fluid's icon slots (`useIcons()` from `@/lib/icon-context`,
   set in `FluidProvider`). Do not import icon components directly in feature
   code when a slot exists; use the named slot (e.g. `icons.check`).
+- Every icon is Keyline (https://keylineicons.com), always the **duotone** style
+  with round corners. `src/lib/icons-keyline.tsx` maps each slot to its drawing. For
+  an icon with no slot, run `bunx --bun shadcn@latest add @keyline/duotone/<name>`:
+  it lands in `src/components/icons/duotone/` as our own file. Don't install
+  `@keyline-icons/react`. Keep the 2px line, and use 16px or larger where you can.
 
 ### Installing components
 
@@ -97,7 +102,7 @@ component follows.
 | Accent | `--fluid-accent: #535151` on `<html>` (focus rings, switch track, selection, every accented detail) |
 | Shape / corners | `pill` (via `FluidProvider shape="pill"`) |
 | Size step | `default` (36px controls; compact is 28px) |
-| Icons | Fluid Functionalism icons (`icons={fluidIcons}`) |
+| Icons | Keyline duotone (`icons={keylineIcons}`) |
 | Font | Allo only (`allo-font` npm package, imported in `src/styles.css`): variable `wght` 100–900 + `opsz` 9–32 + `ROND`, so labels change weight without changing width. `--font-sans` and `--font-mono` are both `"Allo"` — do not add another font. Per user decision the weight tokens in `src/lib/font-weight.ts` sit heavier and rounder than registry defaults (normal 560 / semibold 720 / bold 880, all `ROND` 100) — a Fluid `--overwrite` reinstall reverts them, so reapply (the `.typeset` weights in `src/styles.css` match them too) |
 | Surfaces | The library's own ladder, nothing ad-hoc: page = `surface-1` (body in `styles.css`), sunken = `surface-2`, raised = `surface-3`–`8` paired with `shadow-surface-N`. Popups get their level from `Elevated`/substrate context (offset 2 popover/select, 4 dialog) via `SurfaceProvider` — never hard-code grays, whites, or shadows for a container |
 | Motion | Fluid hover + springs from `motion`; reduced motion follows the OS |
