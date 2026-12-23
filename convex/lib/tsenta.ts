@@ -6,7 +6,7 @@ import type { Id } from "../_generated/dataModel";
 import { type ActionCtx, env } from "../_generated/server";
 import { decryptSecret, encryptSecret } from "./crypto";
 import { appError } from "./errors";
-import { asRecord, asString } from "./parse";
+import { asBoolean, asRecord, asString } from "./parse";
 import { SANDBOX_PATH, sandboxToken, TOOLS_PATH } from "./sandbox/access";
 
 const API = "https://api.tsenta.com";
@@ -249,18 +249,33 @@ export async function saveToProfile(
 
 /**
  * The only way anything acts for someone: spends one recorded approval, and does
- * just what that approval says. `edits` is what they changed on the form.
+ * just what that approval says.
  */
 export async function runApproved(
 	ctx: ActionCtx,
 	approvalId: Id<"approvals">,
-	edits: Record<string, unknown> = {},
+	{
+		check,
+		onAct,
+	}: {
+		/**
+		 * The last thing before Tsenta is asked to act: throws if what they approved
+		 * is no longer what is there. Returns what they changed on the form.
+		 */
+		check?: () => Promise<{ edits?: Record<string, unknown> }>;
+		/** Called right before the one request that acts. */
+		onAct: () => void;
+	},
 ) {
 	const { userId, kind, target } = await ctx.runMutation(
 		internal.approvals.use,
 		{ id: approvalId },
 	);
 	const callTool = await toolsFor(ctx, userId);
+	const act = (tool: ActingTool, input: Record<string, unknown>) => {
+		onAct();
+		return callTool(tool, input);
+	};
 	switch (kind) {
 		case "apply": {
 			// Each application must stop for the person twice: at the resume, and at
@@ -270,26 +285,38 @@ export async function runApproved(
 				saved.reviewBeforeSubmit !== true ||
 				saved.autoApproveResume !== false
 			) {
+				// They stay on, even if this job is then refused: turning them off could
+				// send another application that is still under way without asking.
+				await ctx.runMutation(internal.approvals.keepPreferences, {
+					id: approvalId,
+					preferencesBefore: {
+						reviewBeforeSubmit: asBoolean(saved.reviewBeforeSubmit),
+						autoApproveResume: asBoolean(saved.autoApproveResume),
+					},
+				});
 				await callTool("set-apply-preferences", {
 					reviewBeforeSubmit: true,
 					autoApproveResume: false,
 				});
 			}
-			return await callTool("apply-to-job", {
+			return await act("apply-to-job", {
 				jobId: target,
 				optimizationModeOverride: "HONEST",
 			});
 		}
 		case "resume":
-			return await callTool("approve-application", { applicationId: target });
-		case "submit":
-			return await callTool("submit-application-review", {
+			await check?.();
+			return await act("approve-application", { applicationId: target });
+		case "submit": {
+			const edits = (await check?.())?.edits ?? {};
+			return await act("submit-application-review", {
 				applicationId: target,
 				decision: "approve",
 				...(Object.keys(edits).length > 0 && { edits }),
 			});
+		}
 		case "stop":
-			return await callTool("stop-applications", { applicationIds: [target] });
+			return await act("stop-applications", { applicationIds: [target] });
 	}
 }
 
@@ -322,6 +349,17 @@ async function toolsFor(ctx: ActionCtx, userId: Id<"users">) {
 		const result = Array.isArray(response.body.result)
 			? { items: response.body.result }
 			: asRecord(response.body.result);
+		// Not a no: it may have done what it was asked before the answer broke.
+		if (
+			response.status >= 500 ||
+			response.status === 408 ||
+			(response.ok && response.body.ok !== false && !result)
+		) {
+			throw appError(
+				"unavailable",
+				"Tsenta didn’t answer properly. Check back in a moment.",
+			);
+		}
 		if (!response.ok || response.body.ok === false || !result) {
 			throw tsentaError(response.body, "Tsenta couldn’t load this. Try again.");
 		}

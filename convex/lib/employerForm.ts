@@ -10,7 +10,7 @@ import {
 	readAnswers,
 	salaryField,
 } from "../../src/lib/inline-form";
-import { asRecords, asString } from "./parse";
+import { asRecords, asString, asText } from "./parse";
 
 type Raw = Record<string, unknown>;
 export type FilledField = FormField & { initial?: FormAnswer };
@@ -73,8 +73,8 @@ function betterControl(id: string, label: string, value: string) {
 function optionsOf(raw: Raw) {
 	const seen = new Set<string>();
 	return asRecords(raw.options).flatMap((option) => {
-		const value = asString(option.value);
-		const label = asString(option.label) ?? value;
+		const value = asText(option.value);
+		const label = asText(option.label) ?? value;
 		if (!value || !label || seen.has(label)) return [];
 		seen.add(label);
 		return [{ label, value }];
@@ -102,7 +102,7 @@ function controlFor(
 	if (typeof raw.value === "boolean" || /checkbox|bool/.test(kind)) {
 		return { component: raw.required === true ? "yes_no" : "switch" };
 	}
-	const value = asString(raw.value) ?? "";
+	const value = asText(raw.value) ?? "";
 	if (/date/.test(kind) && /^(\d{4}-\d\d-\d\d)?$/.test(value)) {
 		return { component: "date" };
 	}
@@ -141,7 +141,7 @@ export function readForm(review: Raw) {
 		for (let copy = 2; labels.has(label); copy++) label = `${base} (${copy})`;
 		labels.add(label);
 		if (raw.editable !== true || !editableIds.has(id)) {
-			const value = asString(raw.display) ?? asString(raw.value);
+			const value = asText(raw.display) ?? asText(raw.value);
 			if (value) fixed.push({ label, value });
 			continue;
 		}
@@ -154,7 +154,7 @@ export function readForm(review: Raw) {
 		);
 		const better =
 			control.component === "text"
-				? betterControl(id, label, asString(raw.value) ?? "")
+				? betterControl(id, label, asText(raw.value) ?? "")
 				: null;
 		if (better) {
 			editable.push({
@@ -171,7 +171,7 @@ export function readForm(review: Raw) {
 		}
 		const numeric = control.component === "number";
 		const labelOf = (value: unknown) =>
-			options.find((option) => option.value === value)?.label;
+			options.find((option) => option.value === asText(value))?.label;
 		let initial: FormAnswer | undefined;
 		if (Array.isArray(raw.value)) {
 			initial = raw.value.map(labelOf).filter((item) => item !== undefined);
@@ -181,7 +181,7 @@ export function readForm(review: Raw) {
 			initial =
 				raw.value || control.component === "switch" ? raw.value : undefined;
 		} else {
-			const value = asString(raw.value);
+			const value = asText(raw.value);
 			initial = value === null ? undefined : numeric ? Number(value) : value;
 		}
 		editable.push({

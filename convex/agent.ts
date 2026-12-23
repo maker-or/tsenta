@@ -17,7 +17,6 @@ import { asLabel, asNumber, asRecord, asRecords, asString } from "./lib/parse";
 import { tsentaFor } from "./lib/tsenta";
 
 const MAX_DESCRIPTION = 12_000;
-const MAX_APPLICATION_PAGES = 10;
 /** Why Tsenta found nothing, when it is not about which jobs there are. */
 const CANNOT_SEARCH = ["NO_PROFILE", "TEMPORARILY_UNAVAILABLE"];
 
@@ -73,7 +72,8 @@ async function appliedJobIds(
 	callTool: Awaited<ReturnType<typeof tsentaFor>>,
 ): Promise<string[]> {
 	const ids = new Set<string>();
-	for (let page = 1; page <= MAX_APPLICATION_PAGES; page++) {
+	const seen = new Set<string | null>();
+	for (let page = 1; ; page++) {
 		const result = await callTool("list-applications", {
 			page,
 			limit: 100,
@@ -81,14 +81,16 @@ async function appliedJobIds(
 		});
 		const rows = result.applications ?? result.items ?? result.rows;
 		if (!Array.isArray(rows)) throw unexpected("list-applications", result);
+		const before = seen.size;
 		for (const row of asRecords(rows)) {
+			seen.add(asString(row.applicationId));
 			const id = asString(row.listingId);
 			const status = asString(row.status);
 			if (id && status !== "FAILED" && status !== "SKIPPED") ids.add(id);
 		}
-		if (result.hasMore !== true) break;
+		// A page with nothing new on it means Tsenta is repeating itself.
+		if (result.hasMore !== true || seen.size === before) return [...ids];
 	}
-	return [...ids];
 }
 
 /** Jobs still open to this person: the ones they applied to are left out. */

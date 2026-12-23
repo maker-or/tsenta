@@ -75,7 +75,15 @@ export function useApplications() {
 	const [starting, setStarting] = useState<string[]>([]);
 	const [problems, setProblems] = useState<Record<string, Problem>>({});
 	// Jobs held back until the questions are answered, and how many sets there were.
-	const [held, setHeld] = useState<string[]>([]);
+	const [held, setHeldState] = useState<string[]>([]);
+	// Saving answers takes a moment, and another job can join in the meantime.
+	const heldNow = useRef<string[]>([]);
+	function setHeld(next: string[]) {
+		heldNow.current = next;
+		setHeldState(next);
+	}
+	/** How many times answers were saved, to notice a list of questions gone old. */
+	const saves = useRef(0);
 	const [details, setDetails] = useState<(Details & { total: number }) | null>(
 		null,
 	);
@@ -86,28 +94,35 @@ export function useApplications() {
 
 	const latest = useRef(0);
 	const checks = useRef(0);
-	/** The newest list, or null when this didn't get it. */
-	const refresh = useCallback(async () => {
+	const newest = useRef<Promise<Application[] | null> | null>(null);
+	/** The newest list, or null when it didn't load. */
+	const refresh = useCallback(() => {
 		const request = ++latest.current;
-		try {
-			const next = await loadList({ sessionToken: token });
-			if (request !== latest.current) return null;
-			setRows(next);
-			setListError(null);
-			return next;
-		} catch (error) {
-			if (request !== latest.current) return null;
-			// Keeps the last good list. A new array lets the next check be planned.
-			setRows((old) => old && [...old]);
-			setListError(errorMessage(error));
-			return null;
+		async function run() {
+			try {
+				const next = await loadList({ sessionToken: token });
+				// One asked for since then knows better.
+				if (request !== latest.current) return newest.current;
+				setRows(next);
+				setListError(null);
+				return next;
+			} catch (error) {
+				if (request !== latest.current) return newest.current;
+				// Keeps the last good list. A new array lets the next check be planned.
+				setRows((old) => old && [...old]);
+				setListError(errorMessage(error));
+				return null;
+			}
 		}
+		newest.current = run();
+		return newest.current;
 	}, [loadList, token]);
 
 	useEffect(() => {
 		void refresh();
 		return () => {
 			latest.current++;
+			newest.current = null;
 		};
 	}, [refresh]);
 
@@ -137,10 +152,12 @@ export function useApplications() {
 	}, [rows, refresh]);
 
 	// The balance moves when an application starts or is given back.
-	const spent = rows?.filter(
-		(row) => row.stage !== "failed" && row.stage !== "skipped",
-	).length;
-	const lastSpent = useRef<number | undefined>(undefined);
+	// Which ones, not how many: a full list stays the same length.
+	const spent = rows
+		?.filter((row) => row.stage !== "failed" && row.stage !== "skipped")
+		.map((row) => row.id)
+		.join();
+	const lastSpent = useRef<string | undefined>(undefined);
 	useEffect(() => {
 		const before = lastSpent.current;
 		lastSpent.current = spent;
@@ -225,10 +242,19 @@ export function useApplications() {
 		);
 		setStarting((all) => [...all, ...jobs]);
 		try {
-			const missing = await loadDetails({ sessionToken: token });
+			let missing: Details;
+			let asOf: number;
+			do {
+				asOf = saves.current;
+				missing = await loadDetails({ sessionToken: token });
+			} while (asOf !== saves.current);
 			if (missing.groups.length || missing.unknown.length) {
-				setDetails({ ...missing, total: missing.groups.length });
-				setHeld((all) => [...new Set([...all, ...jobs])]);
+				const { groups } = missing;
+				setDetails((old) => ({
+					...missing,
+					total: Math.max(old?.total ?? 0, groups.length),
+				}));
+				setHeld([...new Set([...heldNow.current, ...jobs])]);
 				setStarting((all) => all.filter((id) => !jobs.includes(id)));
 				return;
 			}
@@ -255,6 +281,7 @@ export function useApplications() {
 			labels: group.fields.map((field) => field.label),
 			answers,
 		});
+		saves.current++;
 		const missing = await loadDetails({ sessionToken: token });
 		if (missing.groups.length || missing.unknown.length) {
 			setDetails((old) => ({
@@ -263,10 +290,10 @@ export function useApplications() {
 			}));
 			return;
 		}
-		const jobs = held;
+		const jobs = heldNow.current;
 		setStarting((all) => [...all, ...jobs]);
 		dropDetails();
-		await startAll(jobs);
+		if (jobs.length) await startAll(jobs);
 	}
 
 	function dropDetails() {

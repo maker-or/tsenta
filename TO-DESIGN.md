@@ -6,7 +6,8 @@ through them together. Nothing here is started until then.
 - **Design** means it works, but needs a proper look or wording.
 - **Fix** means it does the wrong thing.
 
-When one is done, tick it and leave it in place.
+When one is done, remove it: git keeps the history. If only part is done, say what is
+left. Numbers are never used again.
 
 ## What is behind most of these
 
@@ -22,7 +23,7 @@ Eight questions. Ask them of every new screen, button and message.
    (F4 to F8, F12)
 6. **Can they get out?** Stop, go back, change their mind, say no to a part.
    (D19, D20)
-7. **What if there are two, none, or a hundred?** (F9, F10, F11, H7, H8)
+7. **What if there are two, none, or a hundred?** (F10, F11, H7, H8)
 8. **Is it in the right place, and only there?** (H1, H2)
 
 "Seen" below means it happened in a test copy. "Read" means it follows from the
@@ -145,14 +146,10 @@ code, but nobody has watched it happen yet.
 - [ ] **F3. Unsent answers are lost on a reload.** The questions are asked again
   from the start.
 
-- [ ] **F9. Two openings with the same title at one company get mixed up.
-  Fix this first.** They pressed Apply on the New York one. It started and used a
-  coin, but the chat said "This didn't start. Nothing was sent". Try again then
-  applied to the San Francisco one, which they never chose, and used a second coin.
-  Seen. Nothing goes to the employer without a later approval. Cause: the chat finds
-  the job by the words "Apply to Frontend Engineer at Lanternfield", which are the
-  same for both. Fix: keep the job's id with the press, and show the city when two
-  names match.
+- [ ] **F15. Applying changes two Tsenta settings without saying so.** "Review before
+  submit" goes on and automatic resume approval goes off, for everything they do on
+  Tsenta, and stays so even if the job is refused. Read. The old values are saved now.
+  Decide: where to tell them, and whether to offer to put them back.
 - [ ] **F10. A second search hides the first.** Ask for product and design jobs
   together and only the last search shows cards. Seen. Fix: show both, unless the
   second is a wider retry of the first.
@@ -225,8 +222,9 @@ is in one of them, never both.
 
 ### Your applications
 
-- [ ] **H8. Only the newest five show,** with no way to see the rest. Read. An older
-  one that needs them is out of sight. Tracker, where one would look, is empty (H12).
+- [ ] **H8. An older application that needs them is out of sight** until they press
+  Show more, since only the newest five show first. Read. Tracker, where one would
+  look, is empty (H12).
 - [ ] **H9. Everything looks the same.** "Resume ready" needs the person, but has the
   same gray badge as one that needs nothing. Seen. Put those first, with a button.
 

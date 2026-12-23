@@ -3,8 +3,13 @@
 // employer. convex/http.ts serves it; lib/tsenta.ts calls it.
 import { v } from "convex/values";
 import { fromJSONSchema, type ZodType } from "zod";
+import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
-import { internalMutation, type MutationCtx } from "./_generated/server";
+import {
+	internalAction,
+	internalMutation,
+	type MutationCtx,
+} from "./_generated/server";
 import schemas from "./lib/sandbox/schemas.json";
 import {
 	arrive,
@@ -103,30 +108,103 @@ export const advance = internalMutation({
 	},
 });
 
+const RESET_TABLES = [
+	"sandboxApplications",
+	"approvals",
+	"sandboxAccounts",
+	"users",
+] as const;
+const resetTable = v.union(...RESET_TABLES.map((name) => v.literal(name)));
+
 /**
- * Start the sandbox over for everyone on this deployment:
+ * Start the sandbox over for everyone on this deployment, however much there is.
+ * Prints what it cleared once it is all done, so a second run should print zeros
+ * for everything but the accounts, which start over instead of going away:
  *   bunx convex run sandbox:reset
  *   bunx convex run sandbox:reset '{"remaining": 0}'   # nothing left to apply with
  */
-export const reset = internalMutation({
+export const reset = internalAction({
 	args: { remaining: v.optional(v.number()) },
-	handler: async (ctx, { remaining = FREE_APPLICATIONS }) => {
-		for (const row of await ctx.db.query("sandboxApplications").take(2000)) {
-			await ctx.db.delete("sandboxApplications", row._id);
+	handler: async (
+		ctx,
+		{ remaining = FREE_APPLICATIONS },
+	): Promise<Record<(typeof RESET_TABLES)[number], number>> => {
+		const cleared = {
+			sandboxApplications: 0,
+			approvals: 0,
+			sandboxAccounts: 0,
+			users: 0,
+		};
+		for (const table of RESET_TABLES) {
+			let cursor: string | null = null;
+			do {
+				const page: { count: number; next: string | null } =
+					await ctx.runMutation(internal.sandbox.resetPage, {
+						table,
+						cursor,
+						remaining,
+					});
+				cleared[table] += page.count;
+				cursor = page.next;
+			} while (cursor !== null);
 		}
-		for (const row of await ctx.db.query("approvals").take(2000)) {
-			if (row.mode === "sandbox") await ctx.db.delete("approvals", row._id);
-		}
-		for (const row of await ctx.db.query("sandboxAccounts").take(500)) {
-			await ctx.db.replace("sandboxAccounts", row._id, {
-				...newAccount(row.userId),
-				remaining,
-			});
-			const user = await ctx.db.get("users", row.userId);
-			if (user?.authorizationAnsweredIn === "sandbox") {
-				await ctx.db.patch("users", user._id, {
-					authorizationAnsweredIn: undefined,
-				});
+		return cleared;
+	},
+});
+
+/** Clears one page of a table. What belongs to the real Tsenta stays. */
+export const resetPage = internalMutation({
+	args: {
+		table: resetTable,
+		cursor: v.union(v.string(), v.null()),
+		remaining: v.number(),
+	},
+	handler: async (ctx, { table, cursor, remaining }) => {
+		const options = { cursor, numItems: 200 };
+		let count = 0;
+		const done = (result: { isDone: boolean; continueCursor: string }) => ({
+			count,
+			next: result.isDone ? null : result.continueCursor,
+		});
+		switch (table) {
+			case "sandboxApplications": {
+				const result = await ctx.db.query(table).paginate(options);
+				for (const row of result.page) {
+					await ctx.db.delete(table, row._id);
+					count++;
+				}
+				return done(result);
+			}
+			case "approvals": {
+				const result = await ctx.db.query(table).paginate(options);
+				for (const row of result.page) {
+					if (row.mode !== "sandbox") continue;
+					await ctx.db.delete(table, row._id);
+					count++;
+				}
+				return done(result);
+			}
+			case "sandboxAccounts": {
+				const result = await ctx.db.query(table).paginate(options);
+				for (const row of result.page) {
+					await ctx.db.replace(table, row._id, {
+						...newAccount(row.userId),
+						remaining,
+					});
+					count++;
+				}
+				return done(result);
+			}
+			case "users": {
+				const result = await ctx.db.query(table).paginate(options);
+				for (const row of result.page) {
+					if (row.authorizationAnsweredIn !== "sandbox") continue;
+					await ctx.db.patch(table, row._id, {
+						authorizationAnsweredIn: undefined,
+					});
+					count++;
+				}
+				return done(result);
 			}
 		}
 	},

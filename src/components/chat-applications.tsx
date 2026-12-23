@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { FailureNote } from "@/components/application-review";
 import { ApplicationSteps } from "@/components/application-steps";
 import { ApplicationButton } from "@/components/application-timeline";
-import { ChatRow, OWN_HOVER } from "@/components/chat-row";
+import { ChatRow, ChatText, OWN_HOVER } from "@/components/chat-row";
 import type { JobMatch } from "@/components/dashboard-data";
 import { jobSubtitle, MatchLogo } from "@/components/job-detail-panel";
 import { LoadError } from "@/components/load-error";
@@ -23,6 +23,7 @@ import {
 	isWorking,
 	needsPerson,
 } from "@/components/use-applications";
+import { jobName } from "@/lib/apply-press";
 import { typeClass, useSizeContext } from "@/lib/size-context";
 import { cn } from "@/lib/utils";
 
@@ -35,8 +36,6 @@ const LIST_LIMIT = 100;
 const HOLD_MS = 5_000;
 
 const nameOf = (job: JobMatch) => `${job.title} at ${job.companyName}`;
-/** What pressing Apply says to Mochi. */
-export const applyMessage = (job: JobMatch) => `Apply to ${nameOf(job)}`;
 /** Where the chat asks about a job, so its button can lead there. */
 const placeOf = (jobId: string) => `application-${jobId}`;
 
@@ -69,7 +68,7 @@ export function useChatApplications({
 	/** Mochi is writing. */
 	replying: boolean;
 	/** Tells Mochi which job they pressed Apply on. */
-	onApply: (text: string) => void;
+	onApply: (job: JobMatch) => void;
 }) {
 	const { stateOf, begin, select, open, showTimeline, selectedMatchId } =
 		applications;
@@ -153,11 +152,17 @@ export function useChatApplications({
 				// The press is the person's yes. The message is only for Mochi.
 				void begin([id]);
 				select(null);
-				onApply(applyMessage(job));
+				onApply(job);
 			} else if (stage === "resume") {
 				chat.open(id);
 			} else if (needsPerson(stage)) {
 				goTo(stage === "details" && asker ? asker : id);
+			} else if (stage === "failed" || stage === "problem") {
+				// One from before this chat has no place in it to show why yet.
+				if (turnOf(id) < 0 && messageCount !== undefined) {
+					setPlaced((old) => ({ ...old, [id]: messageCount }));
+				}
+				window.setTimeout(() => goTo(id));
 			} else {
 				select(id);
 			}
@@ -255,9 +260,18 @@ export function useChatApplications({
 			);
 			return ids.map((id) => {
 				const { steps, thinking } = stepsAt([id]);
+				const { stage } = stateOf(id);
+				// No message above says which job this is about.
+				const failed =
+					stage === "failed" || stage === "problem" ? jobs.get(id) : undefined;
 				return steps || thinking ? (
 					<MessageScrollerItem key={id}>
 						<ChatRow from="mochi" thinking={thinking}>
+							{failed && (
+								<ChatText from="mochi">
+									About {jobName(failed, jobs.values())}:
+								</ChatText>
+							)}
 							{steps}
 						</ChatRow>
 					</MessageScrollerItem>

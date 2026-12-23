@@ -14,6 +14,11 @@ export const approvalKind = v.union(
 	v.literal("stop"),
 );
 
+export const applyPreferences = v.object({
+	reviewBeforeSubmit: v.optional(v.boolean()),
+	autoApproveResume: v.optional(v.boolean()),
+});
+
 export const sandboxStatus = v.union(
 	v.literal("OPTIMIZING_RESUME"),
 	v.literal("PENDING_RESUME_REVIEW"),
@@ -56,6 +61,8 @@ export default defineSchema({
 		applicationId: v.optional(v.string()),
 		/** Whether Tsenta will stop at the filled form before sending. */
 		pausesOnForm: v.optional(v.boolean()),
+		/** Their own Tsenta settings, from before applying had to change them. */
+		preferencesBefore: v.optional(applyPreferences),
 	})
 		.index("by_target", ["userId", "mode", "kind", "target"])
 		.index("by_user", ["userId", "mode"]),

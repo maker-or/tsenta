@@ -89,23 +89,37 @@ export function useDecision(applications: Applications, reload: () => void) {
 	const stop = useAction(api.applications.stop);
 	const [doing, setDoing] = useState<"yes" | "skip" | null>(null);
 	const [problem, setProblem] = useState<string | null>(null);
+	const [lost, setLost] = useState(false);
 	async function decide(which: "yes" | "skip", act: () => Promise<unknown>) {
 		if (doing) return;
 		setDoing(which);
 		setProblem(null);
+		let done = false;
 		try {
 			await act();
+			done = true;
 		} catch (error) {
 			setProblem(errorMessage(error));
 			if (errorCode(error) === "changed") reload();
 		}
 		// It may have gone through even when the answer got lost.
-		await applications.refresh();
+		const list = await applications.refresh();
+		setLost(done && list === null);
 		setDoing(null);
 	}
 	return {
 		doing,
 		problem,
+		/** Shown in place of the buttons: only looking again makes sense now. */
+		unchecked: lost ? (
+			<LoadError
+				message="That went through, but we couldn’t check where it is now."
+				action="Check again"
+				onRetry={async () => {
+					if (await applications.refresh()) setLost(false);
+				}}
+			/>
+		) : null,
 		decide,
 		skip: (applicationId: string) =>
 			decide("skip", () => stop({ sessionToken: token, applicationId })),
@@ -231,7 +245,10 @@ function ResumeSections({
 				? []
 				: entry.added
 					? entry.lines
-					: entry.lines.filter((line) => line.change !== "same")
+					: [
+							...entry.headings,
+							...entry.lines.filter((line) => line.change !== "same"),
+						]
 			: entry.lines.filter((line) => line.change !== "removed");
 	return (
 		<div className={cn("flex flex-col gap-5", typeClass("body", size))}>
@@ -320,8 +337,12 @@ export function ResumeReview({
 		applicationId,
 	);
 	const approve = useAction(api.applications.approveResume);
-	const { doing, problem, decide, skip } = useDecision(applications, reload);
+	const { doing, problem, unchecked, decide, skip } = useDecision(
+		applications,
+		reload,
+	);
 
+	if (unchecked) return unchecked;
 	if (error) return <LoadError message={error} onRetry={reload} />;
 	if (!data) {
 		return (
@@ -353,10 +374,12 @@ export function ResumeReview({
 			</TabsPanel>
 			{/* Stays in sight however long the resume is. */}
 			<div className="sticky bottom-0 z-20 flex flex-col gap-3 bg-surface-1 pt-3 pb-1">
-				{approvingSends && (
+				{approvingSends !== "no" && (
 					<Note>
-						This employer’s form can’t pause for you to check it. Approving
-						sends your application to {job.companyName}.
+						{approvingSends === "yes"
+							? "This employer’s form can’t pause for you to check it. Approving sends"
+							: "We couldn’t tell if this employer’s form pauses for you to check it. Approving may send"}{" "}
+						your application to {job.companyName}.
 					</Note>
 				)}
 				<Problem>{problem}</Problem>
@@ -379,7 +402,7 @@ export function ResumeReview({
 							)
 						}
 					>
-						{approvingSends ? "Approve and send" : "Approve resume"}
+						{approvingSends === "no" ? "Approve resume" : "Approve and send"}
 					</Button>
 				</div>
 			</div>
@@ -407,8 +430,12 @@ export function FormReview({
 		applicationId,
 	);
 	const submit = useAction(api.applications.submit);
-	const { doing, problem, decide, skip } = useDecision(applications, reload);
+	const { doing, problem, unchecked, decide, skip } = useDecision(
+		applications,
+		reload,
+	);
 
+	if (unchecked) return unchecked;
 	if (error) return <LoadError message={error} onRetry={reload} />;
 	if (!data) {
 		return (

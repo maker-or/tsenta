@@ -175,6 +175,13 @@ form, every answer editable → the last Apply.
   step, the thinking cloud, or why there is neither. "Try again" shows only when
   it could work: the server marks a final no with the `refused` error code.
 - `approvals.give` refuses a second yes for something already done.
+- Only a clear no from Tsenta settles a yes as `failed`. A broken answer is `unknown`,
+  since it may have worked: never report that as "nothing happened".
+- What they approved is compared once more right before Tsenta is asked to act
+  (`check` in `runApproved`). Tsenta takes no version with an approval, so a change in
+  that last moment can't be ruled out.
+- A press in the chat carries the job's id as a second part of its message
+  (`src/lib/apply-press.ts`). Never find the job by the words: two can be the same.
 
 ### The Tsenta sandbox
 
@@ -213,13 +220,13 @@ the stand-in refuses every call unless the mode is `sandbox`.
 
 Before:
 
-1. Fix F9 in `TO-DESIGN.md`: the chat can apply to the wrong one of two jobs with the
-   same title and company. Look through the rest of that list with the user.
+1. Look through `TO-DESIGN.md` with the user, the flow problems (F) first.
 2. Make sure you are on the right deployment. The setting is per deployment, so
    development can stay on `sandbox` while another one is `live`.
 3. Tell the user that applying changes two settings on their Tsenta account: "review
-   before submit" goes on and automatic resume approval goes off. Write down what
-   they were if they want them back.
+   before submit" goes on and automatic resume approval goes off. They stay that way
+   even if the job is refused. What they were is in `preferencesBefore` on the
+   approval that changed them. Nothing puts them back yet.
 
 Switch, and switch back, with:
 
@@ -245,8 +252,9 @@ Not needed to go live, and testing without it uses real applications. If the use
 still wants it gone, go in this order, or Convex refuses the new schema:
 
 1. On every deployment, set the mode to `live` and run
-   `bunx convex run sandbox:reset`. It deletes the approvals and marks made in the sandbox, up to 2,000
-   at a time. Then clear `sandboxApplications` and `sandboxAccounts` in the Convex
+   `bunx convex run sandbox:reset`. It deletes every approval and mark made in the
+   sandbox and prints how many. Run it again: go on only when `approvals`, `users` and
+   `sandboxApplications` are all 0. Then clear `sandboxApplications` and `sandboxAccounts` in the Convex
    dashboard. Never clear `users`, `sessions`, `connections` or `approvals`.
 2. In `convex/lib/tsenta.ts`, remove the `sandbox` branch in `connect`, move
    `TOOLS_PATH` there from `sandbox/access.ts`, and fix the comment at the top.

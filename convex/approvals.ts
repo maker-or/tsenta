@@ -2,7 +2,7 @@
 import { v } from "convex/values";
 import { env, internalMutation, internalQuery } from "./_generated/server";
 import { appError } from "./lib/errors";
-import { approvalKind } from "./schema";
+import { applyPreferences, approvalKind } from "./schema";
 
 /** Longer than a call to Tsenta can take. After it, a yes left open was cut off. */
 const IN_PROGRESS_MS = 2 * 60 * 1000;
@@ -65,6 +65,13 @@ export const use = internalMutation({
 	},
 });
 
+export const keepPreferences = internalMutation({
+	args: { id: v.id("approvals"), preferencesBefore: applyPreferences },
+	handler: async (ctx, { id, preferencesBefore }) => {
+		await ctx.db.patch("approvals", id, { preferencesBefore });
+	},
+});
+
 export const settle = internalMutation({
 	args: {
 		id: v.id("approvals"),
@@ -98,8 +105,10 @@ export const known = internalQuery({
 					? [{ applicationId, pausesOnForm }]
 					: [],
 			),
+			// Including ones whose answer got lost. Tsenta only says such a form is
+			// moving if it was sent: otherwise it still waits for the person.
 			submitted: approvals
-				.filter(({ kind, state }) => kind === "submit" && state === "done")
+				.filter(({ kind, state }) => kind === "submit" && state !== "failed")
 				.map(({ target }) => target),
 		};
 	},

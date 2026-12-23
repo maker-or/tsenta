@@ -39,6 +39,25 @@ function readNumber(text: string) {
 	return match ? Number(match[1]) * (match[2] ? 1000 : 1) : null;
 }
 
+const plain = (text: string) => text.toLowerCase().replace(/\s*,\s*/g, ",");
+
+/** "Austin, New York, NY" as two places, when "New York, NY" is a choice. */
+function splitChoices(text: string, isChoice: (part: string) => boolean) {
+	const pieces = text
+		.split(",")
+		.map((piece) => piece.trim())
+		.filter(Boolean);
+	const parts: string[] = [];
+	for (let at = 0; at < pieces.length; ) {
+		// The longest run that is a choice, or else just the next piece.
+		let end = pieces.length;
+		while (end > at + 1 && !isChoice(pieces.slice(at, end).join(","))) end--;
+		parts.push(pieces.slice(at, end).join(", "));
+		at = end;
+	}
+	return parts;
+}
+
 /** What was typed as an answer to this field, or what is wrong with it. */
 function readTyped(
 	field: FormField,
@@ -50,17 +69,15 @@ function readTyped(
 	if (["number", "money", "slider"].includes(component)) {
 		const number = readNumber(text);
 		if (number === null) return { problem: "Enter a number." };
-		value = component === "money" ? Math.round(number) : number;
+		// To the cent, since 1.1k comes out a hair over 1100.
+		value = component === "money" ? Math.round(number * 100) / 100 : number;
 	} else if (component === "link" && !/^https?:\/\//i.test(text)) {
 		value = `https://${text}`;
 	} else if (options.length > 0) {
 		const find = (part: string) =>
-			options.find((option) => option.toLowerCase() === part.toLowerCase());
+			options.find((option) => plain(option) === plain(part));
 		const parts = takesSeveral(field)
-			? text
-					.split(",")
-					.map((part) => part.trim())
-					.filter(Boolean)
+			? splitChoices(text, (part) => find(part) !== undefined)
 			: [text];
 		const found: string[] = [];
 		for (const part of parts) {
@@ -133,6 +150,58 @@ function toAnswer(field: FormField, answer: AskUserAnswer | undefined) {
 	}
 	const chosen = [...answer.selectedIds, ...(other ? [other] : [])];
 	return takesSeveral(field) ? chosen : (other ?? chosen[0]);
+}
+
+type Given = Record<string, AskUserAnswer>;
+
+/**
+ * Where only one answer fits, the last thing they did is it: choosing from the list
+ * drops what they typed, and typing drops the choice. The card keeps both.
+ */
+function onlyLatest(fields: FormField[], before: Given, after: Given): Given {
+	const next = { ...after };
+	for (const field of fields) {
+		const answer = after[field.label];
+		if (!answer || rowsOf(field).length === 0 || takesSeveral(field)) continue;
+		const [chosen] = answer.selectedIds;
+		if (!chosen || !answer.otherText) continue;
+		const isNew = chosen !== before[field.label]?.selectedIds[0];
+		next[field.label] = isNew
+			? { ...answer, otherText: undefined }
+			: { ...answer, selectedIds: [] };
+	}
+	return next;
+}
+
+/** Answers that didn't go through. They are kept, so nothing is asked again. */
+export function UnsentAnswers({
+	problem,
+	onRetry,
+	onChange,
+}: {
+	problem: string;
+	onRetry: () => void;
+	onChange: () => void;
+}) {
+	const { size } = useSizeContext();
+	return (
+		<div className="flex flex-col items-start gap-3">
+			<p
+				role="alert"
+				className={cn(typeClass("body", size), "text-destructive")}
+			>
+				{problem}
+			</p>
+			<div className="flex gap-2">
+				<Button size="compact" onClick={onRetry}>
+					Try again
+				</Button>
+				<Button variant="ghost" size="compact" onClick={onChange}>
+					Change my answers
+				</Button>
+			</div>
+		</div>
+	);
 }
 
 /** A date to pick, in a card that looks like Fluid's for the other questions. */
@@ -237,10 +306,10 @@ export function QuestionSteps({
 }) {
 	const questions = useMemo(() => fields.map(toQuestion), [fields]);
 	const [index, setIndex] = useState(0);
-	const [given, setGiven] = useState<Record<string, AskUserAnswer>>({});
+	const [given, setGiven] = useState<Given>({});
 	const field = fields[index];
 
-	function finish(all: Record<string, AskUserAnswer>) {
+	function finish(all: Given) {
 		onComplete(
 			Object.fromEntries(
 				fields.flatMap((item) => {
@@ -267,7 +336,7 @@ export function QuestionSteps({
 		return next;
 	}
 
-	function goOn(all: Record<string, AskUserAnswer>) {
+	function goOn(all: Given) {
 		if (index < fields.length - 1) setIndex(index + 1);
 		else finish(all);
 	}
@@ -306,8 +375,8 @@ export function QuestionSteps({
 					currentIndex={index}
 					onCurrentIndexChange={setIndex}
 					answers={given}
-					onAnswersChange={setGiven}
-					onComplete={finish}
+					onAnswersChange={(all) => setGiven(onlyLatest(fields, given, all))}
+					onComplete={(all) => finish(onlyLatest(fields, given, all))}
 				/>
 			)}
 			<Button

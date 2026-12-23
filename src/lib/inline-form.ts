@@ -35,6 +35,8 @@ export type FormField = {
 	max?: number;
 	step?: number;
 	unit?: string;
+	/** number: no part of one, like half a day. */
+	whole?: boolean;
 	/** date: ask for a time too. */
 	withTime?: boolean;
 };
@@ -87,8 +89,9 @@ function isRealDate(value: string, withTime = false) {
 	return date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
 }
 
-function numberProblem({ min, max, unit }: FormField, value: number) {
+function numberProblem({ min, max, unit, whole }: FormField, value: number) {
 	if (!Number.isFinite(value)) return "Enter a number.";
+	if (whole && !Number.isInteger(value)) return "Enter a whole number.";
 	if (unit === LPA && max !== undefined && value > max) {
 		return "Enter it in lakhs, like 12 for ₹12,00,000 a year.";
 	}

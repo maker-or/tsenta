@@ -20,7 +20,6 @@ import { AgentMarkdown } from "@/components/agent-markdown";
 import { hasPendingPrompt, takePendingPrompt } from "@/components/agent-prompt";
 import {
 	ApplyCards,
-	applyMessage,
 	useChatApplications,
 } from "@/components/chat-applications";
 import { ChatRow, ChatText, MochiPicture } from "@/components/chat-row";
@@ -32,7 +31,7 @@ import { JobDetailPanel } from "@/components/job-detail-panel";
 import { LoadError } from "@/components/load-error";
 import { MessageActions } from "@/components/message-actions";
 import { MochiThinking } from "@/components/mochi-thinking";
-import { QuestionSteps } from "@/components/question-steps";
+import { QuestionSteps, UnsentAnswers } from "@/components/question-steps";
 import { useSession } from "@/components/session";
 import {
 	InputMessage,
@@ -48,6 +47,7 @@ import {
 	canApply,
 	useApplications,
 } from "@/components/use-applications";
+import { pressedJobId, pressMessage } from "@/lib/apply-press";
 import { type FormField, readAnswers, SKIP_FORM } from "@/lib/inline-form";
 import {
 	isGreetingId,
@@ -62,7 +62,11 @@ type FoundJobs = FunctionReturnType<typeof api.agent.findJobs>;
 const COLUMN = "mx-auto w-full max-w-[720px]";
 
 function textOf(message: EveMessage) {
-	return message.parts
+	// The id that comes with a press isn't something the person said.
+	const parts = pressedJobId(message.parts)
+		? message.parts.slice(0, 1)
+		: message.parts;
+	return parts
 		.flatMap((part) => (part.type === "text" && part.text ? [part.text] : []))
 		.join("\n\n");
 }
@@ -165,7 +169,9 @@ function ReplyForm({
 	onAnswer: (answer: Answer) => Promise<unknown>;
 }) {
 	const [sending, setSending] = useState(false);
-	const [failed, setFailed] = useState(false);
+	const [unsent, setUnsent] = useState<Omit<Answer, "interactionId"> | null>(
+		null,
+	);
 	const { interaction } = tool;
 	const fields = useMemo(() => formFields(tool), [tool]);
 	if (!interaction) return null;
@@ -181,33 +187,32 @@ function ReplyForm({
 
 	async function respond(value: Omit<Answer, "interactionId">) {
 		setSending(true);
-		setFailed(false);
+		setUnsent(null);
 		try {
 			await onAnswer({ interactionId, ...value });
 		} catch {
-			setFailed(true);
+			setUnsent(value);
 		}
 		setSending(false);
 	}
 
+	if (sending || answer !== undefined) return <MochiThinking />;
+	if (unsent) {
+		return (
+			<UnsentAnswers
+				problem="That didn’t send. Your answers are still here."
+				onRetry={() => respond(unsent)}
+				onChange={() => setUnsent(null)}
+			/>
+		);
+	}
 	return (
-		<>
-			{sending || answer !== undefined ? (
-				<MochiThinking />
-			) : (
-				<QuestionSteps
-					fields={fields}
-					skipLabel="Skip"
-					onSkip={() => respond({ optionId: SKIP_FORM })}
-					onComplete={(answers) => respond({ text: JSON.stringify(answers) })}
-				/>
-			)}
-			{failed && (
-				<p role="alert" className="text-destructive">
-					Your answers didn’t send. Try again.
-				</p>
-			)}
-		</>
+		<QuestionSteps
+			fields={fields}
+			skipLabel="Skip"
+			onSkip={() => respond({ optionId: SKIP_FORM })}
+			onComplete={(answers) => respond({ text: JSON.stringify(answers) })}
+		/>
 	);
 }
 
@@ -399,14 +404,30 @@ export function AgentChat({
 		).catch(() => {});
 	}
 
+	/** Tells Mochi about a press. The app does the applying. */
+	function tellPressed(job: JobMatch) {
+		if (closed) return;
+		// Waits its turn if Mochi is still replying to something else.
+		send(pressMessage(job, jobsById.values()), { turnPolicy: "queue" }).catch(
+			() => {},
+		);
+	}
+
+	function sendAgain() {
+		const message = messages.filter(({ role }) => role === "user").at(-1);
+		const jobId = message && pressedJobId(message.parts);
+		const job = jobId ? jobsById.get(jobId) : undefined;
+		// About the same job, not whichever one the words could also mean.
+		if (job) tellPressed(job);
+		else if (lastSent) sendMessage(lastSent);
+	}
+
 	const pressed = useMemo(() => {
 		const places = new Map<string, number>();
 		messages.forEach((message, index) => {
 			if (message.role !== "user" || message.metadata?.imported) return;
-			const text = textOf(message);
-			for (const job of jobsById.values()) {
-				if (text === applyMessage(job)) places.set(job.id, index);
-			}
+			const jobId = pressedJobId(message.parts);
+			if (jobId && jobsById.has(jobId)) places.set(jobId, index);
 		});
 		return places;
 	}, [messages, jobsById]);
@@ -421,14 +442,7 @@ export function AgentChat({
 			),
 			messageCount: resuming ? undefined : messages.length,
 			replying: working,
-			onApply: (text) => {
-				if (closed) return;
-				// Waits its turn if Mochi is still replying to something else.
-				send(text, {
-					clientContext: { pressedApply: true },
-					turnPolicy: "queue",
-				}).catch(() => {});
-			},
+			onApply: tellPressed,
 		});
 
 	// What became of each application is known a moment after the messages are.
@@ -443,15 +457,14 @@ export function AgentChat({
 		const message = messages[index];
 		if (message?.role !== "assistant") return null;
 		const jobs = jobsOf(message);
-		const asked = index > 0 ? textOf(messages[index - 1]) : undefined;
+		const askedId = pressedJobId(messages[index - 1]?.parts);
 		// Every job found has its own Apply button, so it isn't put up a second
 		// time. Nor is one whose button was just pressed, which this reply is about.
 		const sections = sectionsOf(
 			message,
 			(job) =>
 				jobs.some(({ id }) => id === job.id) ||
-				(asked === applyMessage(job) &&
-					!canApply(applications.stateOf(job.id).stage)),
+				(askedId === job.id && !canApply(applications.stateOf(job.id).stage)),
 		);
 		if (sections.length === 0 && jobs.length === 0) return null;
 		return (
@@ -463,7 +476,7 @@ export function AgentChat({
 				goesOn={goesOn}
 				onAskAgain={
 					message === last && lastSent && !busy && !closed
-						? () => sendMessage(lastSent)
+						? sendAgain
 						: undefined
 				}
 				onAnswer={(answer) => respond([answer])}
@@ -526,15 +539,7 @@ export function AgentChat({
 										const text = textOf(message);
 										const press = stepsAfterPress(index);
 										const writing = working && index >= messages.length - 2;
-										const next = messages[index + 1];
-										// Typed rather than pressed, if Mochi put up the button for it.
-										const notStarted =
-											!writing &&
-											!(
-												next?.role === "assistant" &&
-												toolsOf(next).some((tool) => offeredJob(tool))
-											) &&
-											press?.notStarted;
+										const notStarted = !writing && press?.notStarted;
 										const steps = notStarted || press?.steps;
 										const reply =
 											press &&
@@ -618,13 +623,15 @@ export function AgentChat({
 							) : (
 								error &&
 								!busy &&
+								// An unanswered question has its own way to try again.
+								!asking &&
 								// The app does the applying, so it goes on without Mochi's words.
 								!pressIsLast &&
 								!replyIsToPress && (
 									<LoadError
 										message="The agent couldn't finish that."
 										onRetry={() => {
-											if (lastSent) sendMessage(lastSent);
+											if (lastSent) sendAgain();
 											else onNewChat();
 										}}
 									/>

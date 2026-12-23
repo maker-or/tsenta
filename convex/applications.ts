@@ -13,7 +13,7 @@ import { unexpected } from "./lib/jobs";
 import { asLabel, asNumber, asRecord, asRecords, asString } from "./lib/parse";
 import { questionsFor, savesFor } from "./lib/profileQuestions";
 import { defaultResume } from "./lib/resume";
-import { compareResumes, type ResumeView } from "./lib/resumeDiff";
+import { compareResumes, isReadable, type ResumeView } from "./lib/resumeDiff";
 import { runApproved, saveToProfile, tsentaFor } from "./lib/tsenta";
 
 type CallTool = Awaited<ReturnType<typeof tsentaFor>>;
@@ -38,6 +38,8 @@ type Known = {
 };
 
 function pauses(known: Known, id: string) {
+	// It was sent from the filled form, so it did pause there.
+	if (known.submitted.includes(id)) return true;
 	return known.pausesOnForm.find((item) => item.applicationId === id)
 		?.pausesOnForm;
 }
@@ -196,9 +198,11 @@ async function readResume(callTool: CallTool, applicationId: string) {
 	if (!tailored || !original) {
 		throw appError("tsenta", "Your new resume didn’t load. Try again.");
 	}
-	const resume = compareResumes(original, tailored);
 	// A layout we can't read must not look like an empty resume to approve.
-	if (!resume.sections.length) throw unexpected("optimizedProfile", tailored);
+	if (!isReadable(original, tailored)) {
+		throw unexpected("optimizedProfile", tailored);
+	}
+	const resume = compareResumes(original, tailored);
 	return { resume, seen: await fingerprint(resume) };
 }
 
@@ -218,17 +222,22 @@ export const resume = action({
 	handler: async (
 		ctx,
 		{ sessionToken, applicationId },
-	): Promise<{ resume: ResumeView; seen: string; approvingSends: boolean }> => {
+	): Promise<{
+		resume: ResumeView;
+		seen: string;
+		/** "maybe" when Tsenta never said if it stops at the filled form. */
+		approvingSends: "yes" | "no" | "maybe";
+	}> => {
 		const { userId, callTool } = await begin(ctx, sessionToken);
 		const [view, known]: [Awaited<ReturnType<typeof readResume>>, Known] =
 			await Promise.all([
 				readResume(callTool, applicationId),
 				ctx.runQuery(internal.approvals.known, { userId }),
 			]);
+		const stops = pauses(known, applicationId);
 		return {
 			...view,
-			// Unless Tsenta said it will stop at the form, assume approving sends it.
-			approvingSends: pauses(known, applicationId) !== true,
+			approvingSends: stops === undefined ? "maybe" : stops ? "no" : "yes",
 		};
 	},
 });
@@ -274,26 +283,38 @@ async function approve(
 		applicationId?: string;
 		pausesOnForm?: boolean;
 	} = () => ({}),
-	edits?: Raw,
+	check?: () => Promise<{ edits?: Raw }>,
 ) {
 	const id: Id<"approvals"> = await ctx.runMutation(
 		internal.approvals.give,
 		approval,
 	);
+	let asked = false;
 	try {
-		const details = read(await runApproved(ctx, id, edits));
+		const result = await runApproved(ctx, id, {
+			check,
+			onAct: () => {
+				asked = true;
+			},
+		});
+		// Tsenta can answer that it worked, and say inside that it didn't.
+		if (result.success === false) {
+			throw refusal(result, "Tsenta couldn’t do this. Try again.");
+		}
+		const details = read(result);
 		await ctx.runMutation(internal.approvals.settle, {
 			id,
 			state: "done",
 			...details,
 		});
 	} catch (error) {
-		// Only Tsenta's own refusal means that nothing happened.
+		// Nothing happened if Tsenta was never asked, or said no.
 		const refused =
-			error instanceof ConvexError &&
-			["tsenta", "refused"].includes(
-				(error.data as { code?: string }).code ?? "",
-			);
+			!asked ||
+			(error instanceof ConvexError &&
+				["tsenta", "refused"].includes(
+					(error.data as { code?: string }).code ?? "",
+				));
 		await ctx.runMutation(internal.approvals.settle, {
 			id,
 			state: refused ? "failed" : "unknown",
@@ -303,7 +324,7 @@ async function approve(
 }
 
 /** Tsenta writes some refusals for software. These are for the person. */
-function refusal(result: Raw) {
+function refusal(result: Raw, otherwise: string) {
 	const message = asString(result.message) ?? "";
 	if (/^out of applications/i.test(message)) {
 		return appError("refused", "You have no applications left.");
@@ -316,7 +337,7 @@ function refusal(result: Raw) {
 		/closed|expired|no longer|already applied|not (yet )?support|unsupported/i;
 	return appError(
 		final.test(message) ? "refused" : "tsenta",
-		message || "Tsenta couldn’t start this application. Try again.",
+		message || otherwise,
 	);
 }
 
@@ -324,7 +345,12 @@ function refusal(result: Raw) {
 function readStarted(raw: Raw) {
 	const [result] = asRecords(raw.results);
 	if (!result) throw unexpected("apply-to-job", raw);
-	if (result.success !== true) throw refusal(result);
+	if (result.success !== true) {
+		throw refusal(
+			result,
+			"Tsenta couldn’t start this application. Try again.",
+		);
+	}
 	const waits = Array.isArray(result.waitsFor) ? result.waitsFor : [];
 	return {
 		applicationId: asString(result.applicationId) ?? undefined,
@@ -368,9 +394,17 @@ export const approveResume = action({
 	},
 	handler: async (ctx, { sessionToken, applicationId, seen }) => {
 		const { userId, callTool } = await begin(ctx, sessionToken);
-		const now = await readResume(callTool, applicationId);
-		if (now.seen !== seen) throw changed("Your resume");
-		await approve(ctx, { userId, kind: "resume", target: applicationId, seen });
+		// Tsenta takes no version with an approval, so this is as close as it gets.
+		await approve(
+			ctx,
+			{ userId, kind: "resume", target: applicationId, seen },
+			undefined,
+			async () => {
+				const now = await readResume(callTool, applicationId);
+				if (now.seen !== seen) throw changed("Your resume");
+				return {};
+			},
+		);
 	},
 });
 
@@ -384,17 +418,19 @@ export const submit = action({
 	},
 	handler: async (ctx, { sessionToken, applicationId, seen, answers }) => {
 		const { userId, callTool } = await begin(ctx, sessionToken);
-		const now = await readFilledForm(callTool, applicationId);
-		if (now.seen !== seen) throw changed("This form");
-		const edits = editsFor(now.editable, answers);
-		if (!edits || now.form.blocked.length) {
-			throw appError("tsenta", "Check your answers and try again.");
-		}
 		await approve(
 			ctx,
 			{ userId, kind: "submit", target: applicationId, seen },
 			undefined,
-			edits,
+			async () => {
+				const now = await readFilledForm(callTool, applicationId);
+				if (now.seen !== seen) throw changed("This form");
+				const edits = editsFor(now.editable, answers);
+				if (!edits || now.form.blocked.length) {
+					throw appError("tsenta", "Check your answers and try again.");
+				}
+				return { edits };
+			},
 		);
 	},
 });

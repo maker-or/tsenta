@@ -87,6 +87,7 @@ const GROUPS: Group[] = [
 				label: "How much notice do you need to give?",
 				component: "number",
 				unit: "days",
+				whole: true,
 				min: 0,
 				max: 365,
 				hint: "Enter 0 if you can start right away.",

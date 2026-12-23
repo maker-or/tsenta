@@ -12,7 +12,7 @@ import type { JobMatch } from "@/components/dashboard-data";
 import { MatchLogo } from "@/components/job-detail-panel";
 import { LoadError } from "@/components/load-error";
 import { MochiThinking } from "@/components/mochi-thinking";
-import { QuestionSteps } from "@/components/question-steps";
+import { QuestionSteps, UnsentAnswers } from "@/components/question-steps";
 import { errorMessage, useSession } from "@/components/session";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -111,24 +111,14 @@ function DetailsStep({ applications }: { applications: Applications }) {
 
 	if (problem) {
 		return (
-			<div className="flex flex-col items-start gap-3">
-				<Problem>{problem}</Problem>
-				<div className="flex gap-2">
-					<Button size="compact" onClick={() => save(given)}>
-						Try again
-					</Button>
-					<Button
-						variant="ghost"
-						size="compact"
-						onClick={() => {
-							setGiven({});
-							setProblem(null);
-						}}
-					>
-						Change my answers
-					</Button>
-				</div>
-			</div>
+			<UnsentAnswers
+				problem={problem}
+				onRetry={() => save(given)}
+				onChange={() => {
+					setGiven({});
+					setProblem(null);
+				}}
+			/>
 		);
 	}
 	// Answered, and on its way to Tsenta.
@@ -163,7 +153,10 @@ function FormStep({
 		applicationId,
 	);
 	const submit = useAction(api.applications.submit);
-	const { doing, problem, decide, skip } = useDecision(applications, reload);
+	const { doing, problem, unchecked, decide, skip } = useDecision(
+		applications,
+		reload,
+	);
 	const { drafts, setDraft } = applications;
 	const draft = drafts[applicationId];
 	const answers: FormDraft = {
@@ -173,20 +166,19 @@ function FormStep({
 		...draft,
 	};
 	// What is asked stays the same while it is being answered.
-	const asked =
+	const asked = JSON.stringify(
 		data?.fields
 			.filter((field) => !field.optional && isEmpty(answers[field.label]))
-			.map((field) => field.label)
-			.join("\n") ?? "";
-	const missing = useMemo(
-		() =>
-			data?.fields.filter((field) => asked.split("\n").includes(field.label)) ??
-			[],
-		[data, asked],
+			.map((field) => field.label) ?? [],
 	);
+	const missing = useMemo(() => {
+		const labels: string[] = JSON.parse(asked);
+		return data?.fields.filter(({ label }) => labels.includes(label)) ?? [];
+	}, [data, asked]);
 	// An answer cleared in the panel is being changed there, not asked again here.
 	const inPanel =
 		applications.showTimeline && applications.selectedMatchId === job.id;
+	if (unchecked) return unchecked;
 	if (error) return <LoadError message={error} onRetry={reload} />;
 	if (!data) return <MochiThinking />;
 	const { blocked, seen } = data;
@@ -211,6 +203,7 @@ function FormStep({
 					{blocked.join(", ")}.
 				</Note>
 				{skipButton}
+				<Problem>{problem}</Problem>
 			</>
 		);
 	}

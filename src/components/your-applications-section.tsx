@@ -1,6 +1,8 @@
+import { useState } from "react";
 import { OpenFolioIllustration } from "@/components/empty-state-illustrations";
 import { LoadError } from "@/components/load-error";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import {
 	Card,
 	CardDescription,
@@ -24,6 +26,7 @@ export function YourApplicationsSection({
 }) {
 	const { size } = useSizeContext();
 	const { rows, listError, refresh, open } = applications;
+	const [showAll, setShowAll] = useState(false);
 
 	return (
 		<section
@@ -50,7 +53,7 @@ export function YourApplicationsSection({
 			)}
 			{rows && rows.length > 0 && (
 				<CardGroup orientation="inline">
-					{rows.slice(0, SHOWN).map((application) => (
+					{(showAll ? rows : rows.slice(0, SHOWN)).map((application) => (
 						<Card
 							key={application.id}
 							className="px-2.5"
@@ -75,6 +78,16 @@ export function YourApplicationsSection({
 						</Card>
 					))}
 				</CardGroup>
+			)}
+			{rows && !showAll && rows.length > SHOWN && (
+				<Button
+					variant="ghost"
+					size="compact"
+					className="self-center"
+					onClick={() => setShowAll(true)}
+				>
+					Show more
+				</Button>
 			)}
 			{rows?.length === 0 && (
 				<div className="flex flex-col items-center justify-center gap-1.5 px-6 py-8 text-center">

@@ -14,6 +14,8 @@ export type ResumeEntry = {
 	/** Left off this resume: hidden, or gone. */
 	leftOut: boolean;
 	added: boolean;
+	/** What changed in the heading and detail above, which show the new text. */
+	headings: ResumeLine[];
 	lines: ResumeLine[];
 };
 export type ResumeView = {
@@ -262,17 +264,37 @@ function compareList(before: string[], after: string[]): ResumeLine[] {
 			},
 		];
 	}
+	// In the new resume's order. Each comma belongs to the item before it, so the
+	// list still reads right without the removed ones, which come last.
 	const pieces: Piece[] = [];
-	const add = (items: string[], change: Piece["change"]) => {
-		if (items.length) pieces.push({ text: items.join(", "), change });
-	};
-	add(
-		after.filter((item) => before.includes(item)),
-		"same",
-	);
-	add(added, "added");
-	add(removed, "removed");
+	for (const [index, item] of after.entries()) {
+		const change = added.includes(item) ? "added" : "same";
+		const text = index < after.length - 1 ? `${item},` : item;
+		const last = pieces.at(-1);
+		if (last?.change === change) last.text += ` ${text}`;
+		else pieces.push({ text, change });
+	}
+	if (removed.length) {
+		pieces.push({ text: removed.join(", "), change: "removed" });
+	}
 	return [{ pieces, change: "edited" }];
+}
+
+/**
+ * Whether the tailored resume's layout is one we can read. If the original has jobs
+ * or schools and this seems to have none, they moved: it isn't an empty resume.
+ */
+export function isReadable(
+	original: Record<string, unknown>,
+	tailored: Record<string, unknown>,
+) {
+	const hasText = (sections: Section[]) =>
+		sections.some(({ entries }) =>
+			entries.some(({ heading, lines }) => heading || lines.length),
+		);
+	const [, ...before] = readResume(original);
+	const [summary, ...after] = readResume(tailored);
+	return hasText(before) ? hasText(after) : hasText([summary, ...after]);
 }
 
 export function compareResumes(
@@ -316,7 +338,8 @@ export function compareResumes(
 				detail,
 				leftOut: entry.hidden,
 				added,
-				lines: [...headings, ...lines],
+				headings,
+				lines,
 			});
 		}
 		for (const entry of old) {
@@ -326,6 +349,7 @@ export function compareResumes(
 				detail: entry.detail,
 				leftOut: true,
 				added: false,
+				headings: [],
 				lines: entry.lines.map((line) => whole(line, "same")),
 			});
 		}
@@ -333,7 +357,8 @@ export function compareResumes(
 			changes +=
 				entry.leftOut || entry.added
 					? 1
-					: entry.lines.filter((line) => line.change !== "same").length;
+					: entry.headings.length +
+						entry.lines.filter((line) => line.change !== "same").length;
 		}
 		return { title, entries };
 	});
