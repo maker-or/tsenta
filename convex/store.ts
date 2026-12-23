@@ -6,7 +6,20 @@ import {
 	internalMutation,
 	internalQuery,
 	type MutationCtx,
+	type QueryCtx,
 } from "./_generated/server";
+
+export type Mode = "sandbox" | "live";
+
+/** Whether this person is on the real Tsenta or on the stand-in. */
+export async function modeOf(ctx: QueryCtx, userId: Id<"users">): Promise<Mode> {
+	return (await ctx.db.get("users", userId))?.mode ?? "sandbox";
+}
+
+export const mode = internalQuery({
+	args: { userId: v.id("users") },
+	handler: async (ctx, { userId }) => await modeOf(ctx, userId),
+});
 
 const SESSION_MS = 30 * 24 * 60 * 60 * 1000;
 
@@ -74,6 +87,9 @@ export const connect = internalMutation({
 		} else {
 			await ctx.db.insert("connections", connection);
 		}
+
+		// Everyone who signs in starts on the real Tsenta.
+		await ctx.db.patch("users", userId, { mode: "live" });
 
 		const sessionId = await ctx.db.insert("sessions", { userId, tokenHash });
 		await ctx.scheduler.runAfter(SESSION_MS, internal.store.expireSession, {

@@ -1,16 +1,24 @@
+import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import type { Dashboard } from "@/components/dashboard-data";
 import { MonthlySummary } from "@/components/monthly-summary";
-import { useApplications } from "@/components/use-applications";
+import { needsPerson, useApplications } from "@/components/use-applications";
 import { defineEntry, type Named } from "@/showcase/entry";
 import { pretendApplying } from "@/showcase/pretend-applying";
 import { PretendBackend, wait } from "@/showcase/pretend-backend";
 import { olderApplications } from "@/showcase/samples";
 
-const STATES: Record<"usual" | "new" | "loading" | "error", Named> = {
+const STATES: Record<
+	"usual" | "attention" | "new" | "loading" | "error",
+	Named
+> = {
 	usual: [
 		"Usual numbers",
 		"What someone who has been applying for a while sees.",
+	],
+	attention: [
+		"Some need you",
+		"Applications are waiting for you. Pressing it goes to Your applications, where they are at the top.",
 	],
 	new: ["Nothing sent yet", "A new person who hasn’t applied to anything."],
 	loading: ["Loading", "The numbers are on their way."],
@@ -42,7 +50,22 @@ function monthsOf(state: State) {
 	});
 }
 
-const Lines = () => <MonthlySummary applications={useApplications()} />;
+/** On the home page it scrolls down. Here that list is a component of its own. */
+function Lines() {
+	const navigate = useNavigate();
+	return (
+		<MonthlySummary
+			applications={useApplications()}
+			onAttention={() =>
+				navigate({
+					to: "/components",
+					search: { show: "your-applications" },
+					replace: true,
+				})
+			}
+		/>
+	);
+}
 
 export const topLines = defineEntry<{ state: State }>({
 	id: "top-lines",
@@ -53,7 +76,12 @@ export const topLines = defineEntry<{ state: State }>({
 	Demo({ values: { state } }) {
 		const [answers] = useState(() =>
 			pretendApplying({
-				already: state === "new" ? [] : olderApplications,
+				already:
+					state === "new"
+						? []
+						: state === "attention"
+							? olderApplications
+							: olderApplications.filter(({ stage }) => !needsPerson(stage)),
 			}),
 		);
 		const [months, setMonths] = useState((): Dashboard["months"] =>

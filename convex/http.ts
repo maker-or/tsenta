@@ -1,7 +1,7 @@
 import { httpRouter } from "convex/server";
 import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
-import { env, httpAction } from "./_generated/server";
+import { httpAction } from "./_generated/server";
 import {
 	readSandboxToken,
 	SANDBOX_PATH,
@@ -16,9 +16,6 @@ http.route({
 	pathPrefix: prefix,
 	method: "POST",
 	handler: httpAction(async (ctx, request) => {
-		if (env.TSENTA_MODE !== "sandbox") {
-			return new Response("Not found", { status: 404 });
-		}
 		const token = request.headers.get("Authorization")?.replace("Bearer ", "");
 		const userId: Id<"users"> | null = await readSandboxToken(token);
 		if (!userId) {

@@ -60,7 +60,8 @@ export function UpgradeCreditsCard({
 				>
 					{count}
 				</strong>{" "}
-				{count === 1 ? "coin" : "coins"} left
+				<span className="sr-only">{count === 1 ? "coin" : "coins"} </span>
+				left
 			</p>
 
 			<Button

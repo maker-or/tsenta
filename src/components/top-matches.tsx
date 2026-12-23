@@ -27,7 +27,8 @@ import { typeClass, useSizeContext } from "@/lib/size-context";
 import { spring } from "@/lib/springs";
 import { cn } from "@/lib/utils";
 
-const dashboardLimit = 3;
+/** How many show at first, and how many more each time they ask. */
+const SHOWN = 3;
 /** How long a job says "Applying" before it moves to Your applications. */
 const LEAVE_MS = 1_500;
 const MORE_JOBS = "Find me more jobs, beyond my top matches";
@@ -78,15 +79,7 @@ function MatchRow({
 	);
 }
 
-export function TopMatches({
-	browsing,
-	onBrowse,
-	applications,
-}: {
-	browsing: boolean;
-	onBrowse: () => void;
-	applications: Applications;
-}) {
+export function TopMatches({ applications }: { applications: Applications }) {
 	const { size } = useSizeContext();
 	const { jobs: jobsPart, reload } = useDashboard();
 	const jobs = useJobs();
@@ -129,7 +122,7 @@ export function TopMatches({
 		return () => window.clearTimeout(timer);
 	}, [leaving]);
 	const isGone = (id: string) => passed.includes(id) || left.includes(id);
-	const [end, setEnd] = useState(dashboardLimit);
+	const [end, setEnd] = useState(SHOWN);
 	const [changes, setChanges] = useState<Record<string, RowChange>>({});
 	function settle(id: string, change: RowChange) {
 		setChanges((prev) => {
@@ -140,17 +133,22 @@ export function TopMatches({
 		});
 	}
 	const remaining = jobs.filter((job) => !isGone(job.id));
-	const candidates = browsing ? jobs : jobs.slice(0, end);
+	const candidates = jobs.slice(0, end);
 	const matches = candidates.filter((job) => !isGone(job.id));
-	const nextIndex = jobs.findIndex(
-		(job, index) => index >= end && !isGone(job.id),
-	);
 	function showMore(event: MouseEvent<HTMLButtonElement>) {
-		if (matches.length < dashboardLimit && nextIndex !== -1) {
-			if (event.detail > 0)
-				setChanges((prev) => ({ ...prev, [jobs[nextIndex].id]: "enter" }));
-			setEnd(nextIndex + 1);
-		} else onBrowse();
+		const next = jobs
+			.slice(end)
+			.filter(({ id }) => !isGone(id))
+			.slice(0, SHOWN);
+		const last = next.at(-1);
+		if (!last) return;
+		if (event.detail > 0) {
+			setChanges((prev) => ({
+				...prev,
+				...Object.fromEntries(next.map(({ id }) => [id, "enter" as const])),
+			}));
+		}
+		setEnd(jobs.indexOf(last) + 1);
 	}
 	// Passed jobs stop participating in Apply all immediately, even during their exit.
 	const rows = candidates.filter(
@@ -171,10 +169,10 @@ export function TopMatches({
 					className={cn(typeClass("title", size), "text-foreground")}
 					style={{ fontVariationSettings: fontWeights.semibold }}
 				>
-					{browsing ? "Browse jobs" : "Top Matches"}
+					Top Matches
 				</h2>
 				{/* One job has its own button. */}
-				{!browsing && available.length > 1 && (
+				{available.length > 1 && (
 					<Button
 						variant="primary"
 						size="default"
@@ -187,7 +185,7 @@ export function TopMatches({
 			{jobsPart.status === "loading" && (
 				<div aria-busy="true" className="flex flex-col gap-3 px-2.5 py-3">
 					<span className="sr-only">Loading matches</span>
-					{Array.from({ length: dashboardLimit }, (_, index) => (
+					{Array.from({ length: SHOWN }, (_, index) => (
 						// biome-ignore lint/suspicious/noArrayIndexKey: fixed placeholders.
 						<div key={index} className="flex h-14 items-center gap-3">
 							<Skeleton className="size-12 rounded-full" />
@@ -203,9 +201,7 @@ export function TopMatches({
 				<div className="py-4">
 					<MochiScene
 						kind="torn"
-						text={
-							browsing ? "The jobs didn’t load" : "Your matches didn’t load"
-						}
+						text="Your matches didn’t load"
 						action="Try again"
 						onAction={reload}
 					/>
@@ -304,7 +300,6 @@ export function TopMatches({
 					</div>
 				)
 			) : (
-				!browsing &&
 				remaining.length > matches.length && (
 					<Button
 						variant="ghost"

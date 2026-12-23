@@ -1,6 +1,6 @@
 import { Link, useLocation } from "@tanstack/react-router";
+import type { ReactNode } from "react";
 import { useDashboard } from "@/components/dashboard-data";
-import { TsentaLogo } from "@/components/tsenta-logo";
 import {
 	Sidebar,
 	SidebarContent,
@@ -19,6 +19,11 @@ const NAV_ITEMS = [
 	{ label: "Dashboard", icon: "home" },
 	{ label: "Agent", icon: "brain" },
 	{ label: "Browse jobs", icon: "search" },
+	{ label: "Auto Apply", icon: "rocket" },
+	{ label: "Tracker", icon: "square-library" },
+	{ label: "Networking", icon: "users" },
+	{ label: "Profile", icon: "user" },
+	{ label: "Interview", icon: "message-circle" },
 ] as const satisfies readonly { label: string; icon: IconName }[];
 
 export type NavLabel = (typeof NAV_ITEMS)[number]["label"];
@@ -36,7 +41,14 @@ function navLink(label: NavLabel) {
 	return <Link to="/" search={label === "Dashboard" ? {} : { tab: label }} />;
 }
 
-export function AppSidebar() {
+export function AppSidebar({
+	brief,
+	logo,
+}: {
+	brief: ReactNode;
+	/** The logo, with its menu. */
+	logo: ReactNode;
+}) {
 	const { pathname, search } = useLocation();
 	const active: NavLabel =
 		pathname === "/agent" ? "Agent" : (asHomeTab(search.tab) ?? "Dashboard");
@@ -53,9 +65,7 @@ export function AppSidebar() {
 						"linear-gradient(180deg, transparent 0%, transparent 36%, var(--border) 50%, transparent 64%, transparent 100%)",
 				}}
 			/>
-			<SidebarHeader className="px-4 pt-1.5 pb-2">
-				<TsentaLogo className="h-11 self-start" />
-			</SidebarHeader>
+			<SidebarHeader className="px-4 pt-1.5 pb-2">{logo}</SidebarHeader>
 			<SidebarContent>
 				<SidebarGroup className="pt-8">
 					<SidebarGroupContent>
@@ -76,7 +86,8 @@ export function AppSidebar() {
 					</SidebarGroupContent>
 				</SidebarGroup>
 			</SidebarContent>
-			<SidebarFooter className="p-4">
+			<SidebarFooter className="gap-4 p-4">
+				{brief}
 				{balance.status === "ready" && balance.data !== null && (
 					<UpgradeCreditsCard count={balance.data} />
 				)}

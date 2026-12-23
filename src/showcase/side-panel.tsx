@@ -76,11 +76,7 @@ function HomeWithPanel({ state }: { state: StageState }) {
 		<div className="flex min-h-dvh">
 			<div className="min-w-0 flex-1 px-6 pt-14 pb-16">
 				<div className="mx-auto w-full max-w-[640px]">
-					<TopMatches
-						applications={list}
-						browsing={false}
-						onBrowse={() => {}}
-					/>
+					<TopMatches applications={list} />
 				</div>
 			</div>
 			<JobDetailPanel

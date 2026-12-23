@@ -26,6 +26,20 @@ import { cn } from "@/lib/utils";
 
 const SHOWN = 5;
 
+const HEADING = "your-applications-heading";
+
+/** Brings the list into view. What needs them is at its top. */
+export function showYourApplications() {
+	const heading = document.getElementById(HEADING);
+	if (!heading) return;
+	const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+	heading.focus({ preventScroll: true });
+	heading.scrollIntoView({
+		behavior: still ? "instant" : "smooth",
+		block: "start",
+	});
+}
+
 export function YourApplicationsSection({
 	applications,
 }: {
@@ -42,13 +56,14 @@ export function YourApplicationsSection({
 		);
 
 	return (
-		<section
-			aria-labelledby="your-applications-heading"
-			className="flex flex-col gap-3"
-		>
+		<section aria-labelledby={HEADING} className="flex flex-col gap-3">
 			<h2
-				id="your-applications-heading"
-				className={cn(typeClass("title", size), "text-foreground")}
+				id={HEADING}
+				tabIndex={-1}
+				className={cn(
+					typeClass("title", size),
+					"scroll-mt-6 text-foreground outline-none",
+				)}
 				style={{ fontVariationSettings: fontWeights.semibold }}
 			>
 				Your applications

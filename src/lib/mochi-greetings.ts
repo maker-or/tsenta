@@ -20,7 +20,3 @@ export function pickGreeting(): GreetingId {
 	const ids = Object.keys(MOCHI_GREETINGS) as GreetingId[];
 	return ids[Math.floor(Math.random() * ids.length)];
 }
-
-/** What the model is told when the greeting also offered an application to finish. */
-export const WAITING_NOTE =
-	"You also have an application waiting for you. Press Continue here to pick it up, or find it under Your applications on the dashboard.";

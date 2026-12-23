@@ -31,7 +31,13 @@ export const failure = (code: AppErrorCode, message: string) =>
 const noChatHere = () => {
 	toast("In the app, this opens a chat with Mochi.");
 };
-const SESSION = { token: "", email: "sam.rivera@example.com", signOut() {} };
+const SESSION = {
+	token: "",
+	email: "sam.rivera@example.com",
+	mode: "sandbox" as const,
+	async setMode() {},
+	signOut() {},
+};
 const DASHBOARD: Omit<Dashboard, "balance" | "updateBalance"> = {
 	jobs: { status: "loading" },
 	months: { status: "loading" },

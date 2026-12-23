@@ -480,7 +480,7 @@ function ChangeResume({
 					loading={doing === "redo"}
 					disabled={busy || !wanted.trim()}
 				>
-					Redo it
+					Make changes
 				</Button>
 			</div>
 		</form>

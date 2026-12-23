@@ -10,32 +10,18 @@ import { pretendApplying } from "@/showcase/pretend-applying";
 import { PretendBackend, wait } from "@/showcase/pretend-backend";
 import { jobs as allJobs, longJob } from "@/showcase/samples";
 
-function Section({
-	allPassed,
-	startsBrowsing,
-}: {
-	allPassed: boolean;
-	startsBrowsing: boolean;
-}) {
-	const [browsing, setBrowsing] = useState(startsBrowsing);
+function Section({ allPassed }: { allPassed: boolean }) {
 	const real = useApplications();
 	const applications: Applications = {
 		...real,
 		passed: allPassed ? allJobs.map(({ id }) => id) : real.passed,
 	};
-	return (
-		<TopMatches
-			applications={applications}
-			browsing={browsing}
-			onBrowse={() => setBrowsing(true)}
-		/>
-	);
+	return <TopMatches applications={applications} />;
 }
 
 type MatchValues = {
 	state: "ready" | "loading" | "error" | "empty" | "passed" | "noResume";
 	longText: boolean;
-	browseJobs: boolean;
 };
 
 export const topMatches = defineEntry<MatchValues>({
@@ -69,19 +55,8 @@ export const topMatches = defineEntry<MatchValues>({
 			},
 		},
 	],
-	start: { state: "ready", longText: false, browseJobs: false },
+	start: { state: "ready", longText: false },
 	longText: ({ state }) => state === "ready",
-	details: ({ state }) =>
-		state === "ready"
-			? [
-					{
-						key: "browseJobs",
-						label: "On Browse jobs",
-						means:
-							"The same list on the Browse jobs tab, where you see all jobs and not just the best few.",
-					},
-				]
-			: [],
 	Demo({ values }) {
 		const [answers] = useState(() => pretendApplying());
 		const [first, ...rest] = allJobs.slice(0, 6);
@@ -129,10 +104,7 @@ export const topMatches = defineEntry<MatchValues>({
 					},
 				}}
 			>
-				<Section
-					allPassed={values.state === "passed"}
-					startsBrowsing={values.browseJobs}
-				/>
+				<Section allPassed={values.state === "passed"} />
 			</PretendBackend>
 		);
 	},

@@ -502,7 +502,7 @@ export const approveResume = action({
 
 const MAX_INSTRUCTIONS = 1000;
 
-/** "Redo it": writes the resume again, the way they asked. Nothing is sent. */
+/** "Make changes": writes the resume again, the way they asked. Nothing is sent. */
 export const redoResume = action({
 	args: {
 		sessionToken: v.string(),

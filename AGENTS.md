@@ -13,22 +13,22 @@ describe the real one, so don't design it unasked.
   applications, all read through `convex/lib/tsenta.ts`. Keep the summary's timed shimmer. Do not
   add sections, controls, or copy without being asked.
 
-## Read this first: the app is not on the real Tsenta
+## Read this first: everyone who signs in is on the real Tsenta
 
-**Jobs, applications, profiles and the coin balance are made up right now.** They
-come from our own stand-in, because `TSENTA_MODE` is `sandbox`. Nothing done in the
-app reaches an employer or uses a real application. Only sign-in is real.
+**Each person is on live data or on dummy data** (`mode` on `users`: `live` or
+`sandbox`). Signing in always sets it to live. The menu behind the logo switches it, on
+all their devices. On live data, applying reaches real employers in the person's name and
+uses real applications, of which there are only about 200.
 
-- **Never set `TSENTA_MODE` to `live`, or call Tsenta's API any other way (curl, a
-  script, an MCP server), unless the user says so for that occasion.** Real
-  applications go to real employers in a person's name, and there are only about
-  200. They are saved for the final test.
-- Never present stand-in data as real, or a flow that works here as proven on Tsenta.
-- Don't add a second switch or fake data elsewhere: `TSENTA_MODE` is the only one.
-  The components page is the one exception. It never reaches the server.
-- To check which one is on: `bunx convex env get TSENTA_MODE`.
-- How it works: "The Tsenta sandbox". Going back: "Switching to the real Tsenta".
-  When the switch happens, update this section and rule 7 in `CLAUDE.md`.
+- **When you build or test, use dummy data.** Never switch someone to live, apply on live
+  data, or call Tsenta's API any other way (curl, a script, an MCP server), unless the
+  user says so for that occasion.
+- Never present dummy data as real, or a flow that works there as proven on Tsenta.
+- Don't add a second switch or fake data elsewhere. The components page is the one
+  exception. It never reaches the server.
+- Read the mode with `modeOf` (`convex/store.ts`), never from the browser. Whatever is
+  kept about one mode (approvals, briefs, chats) says which, and doesn't show in the other.
+- How the dummy data works: "The Tsenta sandbox".
 
 ## The one rule: Fluid Functionalism is the only UI library
 
@@ -123,8 +123,12 @@ Convex tables without a reason to.
   `requireUser`. Every public function takes `sessionToken` and checks it.
 - `convex/lib/tsenta.ts` — the only file that calls Tsenta. Refreshes the
   hourly access token. `tsentaFor` only reads (`ReadTool`), `saveToProfile` saves
-  the person's own answers, and `runApproved` is the only way to act: it takes
-  the id of a recorded approval, not a job.
+  the person's own answers, `networkFor` looks people up and keeps drafts (it
+  reaches nobody, but uses a daily allowance), and `runApproved` is the only way to
+  act: it takes the id of a recorded approval, not a job.
+- `convex/briefs.ts`, `convex/briefAgent.ts` — the morning brief. See
+  `MORNING-BRIEF.md`. Its agent is not Mochi: it has its own instructions and its own
+  tools, and those only read. It must never use up a networking lookup.
 - `convex/applications.ts` — the steps of applying, and `convex/approvals.ts` —
   the yes behind each. See "Applying" below.
 - `convex/sandbox.ts`, `convex/http.ts`, `convex/lib/sandbox/` — our stand-in
@@ -187,11 +191,11 @@ form, every answer editable → the last Apply.
 
 ### The Tsenta sandbox
 
-`TSENTA_MODE` in Convex picks where tools run: `sandbox` (our stand-in) or `live`
-(the real Tsenta). It is required, so no deployment picks one by accident. Keep
-development on `sandbox`. **Don't switch to `live` without the user saying so:**
-their real applications are saved for the final test. Sign-in always uses the
-real Tsenta, because it proves who the person is and costs nothing.
+A person on dummy data has their tools run on our stand-in instead of the real Tsenta.
+Whoever signed in before there was a choice stays on it until they sign in again.
+Sign-in always uses the real Tsenta, because it proves who the person is and costs
+nothing. Dummy jobs have ids of their own (`sandbox-…`), so neither side accepts the
+other's jobs: keep it that way.
 
 The stand-in has made-up jobs and a made-up person (Sam Rivera), the same paths,
 errors and statuses as Tsenta, and Tsenta's own published input rules
@@ -212,7 +216,10 @@ job shows a different path:
 test running out. What it answers to reads was checked against real replies. What
 it answers to applying, approving, sending and skipping is still a guess, listed at
 the top of `convex/lib/sandbox/tools.ts`: check it with one real application. It
-has no PDF, cover letter, inbox or rate limits, and answers an option it doesn't
+has made-up mail, quiet applications and contacts (`convex/lib/sandbox/network.ts`),
+with shapes checked against real replies. Fernway
+Maps is the company where no email is found. It has no PDF, cover letter or rate
+limits other than the ten networking lookups a day, and answers an option it doesn't
 handle with an error instead of ignoring it.
 
 ### The components page
@@ -252,33 +259,14 @@ puts it in any of its states. It needs no sign-in, and is on the live site too.
 - The panel is Fluid too. DialKit was removed; don't bring it back.
 - `src/showcase/samples.ts` reads the made-up jobs in `convex/lib/sandbox/data.ts`.
 
-### Switching to the real Tsenta
+### The first real application
 
-Only when the user asks. The switch is one setting, and **nothing has to be deleted**:
-the stand-in refuses every call unless the mode is `sandbox`.
+Applying was only ever tried on dummy data, so go through this with the user:
 
-Before:
-
-1. Look through `TO-DESIGN.md` with the user, the flow problems (F) first.
-2. Make sure you are on the right deployment. The setting is per deployment, so
-   development can stay on `sandbox` while another one is `live`.
-3. Tell the user that applying changes two settings on their Tsenta account: "review
-   before submit" goes on and automatic resume approval goes off. They stay that way
-   even if the job is refused. What they were is in `preferencesBefore` on the
-   approval that changed them. Nothing puts them back yet.
-
-Switch, and switch back, with:
-
-```bash
-bunx convex env set TSENTA_MODE live
-bunx convex env set TSENTA_MODE sandbox
-```
-
-After:
-
-1. Look only, first: jobs, balance and applications should be the person's own. If it
-   says the connection ended, they sign in again. A yes given in one mode never works
-   in the other, and the sandbox's applications don't show.
+1. Applying changes two settings on their Tsenta account: "review before submit" goes on
+   and automatic resume approval goes off. They stay that way even if the job is refused.
+   What they were is in `preferencesBefore` on the approval that changed them. Nothing
+   puts them back yet.
 2. Send one real application, to a job the user picks, with the user pressing the
    buttons. Compare each reply with the guesses listed at the top of
    `convex/lib/sandbox/tools.ts`, and correct both the app and the stand-in.
@@ -287,10 +275,11 @@ After:
 
 ### Deleting the stand-in
 
-Not needed to go live, and testing without it uses real applications. If the user
-still wants it gone, go in this order, or Convex refuses the new schema:
+Testing without it uses real applications. If the user still wants it gone, go in this
+order, or Convex refuses the new schema:
 
-1. On every deployment, set the mode to `live` and run
+1. Take the switch out of `src/components/logo-menu.tsx`. On every deployment, set `mode`
+   to `live` on every user, and run
    `bunx convex run sandbox:reset`. It deletes every approval and mark made in the
    sandbox and prints how many. Run it again: go on only when `approvals`, `users` and
    `sandboxApplications` are all 0. Then clear `sandboxApplications` and `sandboxAccounts` in the Convex
@@ -301,8 +290,7 @@ still wants it gone, go in this order, or Convex refuses the new schema:
    Delete `convex/sandbox.ts`, `convex/lib/sandbox/` and `convex/http.ts`. If
    `http.ts` has other routes by then, remove only the stand-in's.
 4. In `convex/schema.ts`, remove both sandbox tables, `sandboxStatus` and `fields`,
-   and leave only `live` in `tsentaMode`. Do the same for `TSENTA_MODE` in
-   `convex/convex.config.ts`. Keep the setting and the `mode` field: approvals use them.
+   and leave only `live` in `tsentaMode`. Keep the `mode` fields: approvals use them.
 5. Remove `resolveJsonModule` from `convex/tsconfig.json`, and these sandbox sections
    here and in `CLAUDE.md`.
 6. `grep -rni sandbox convex src agent` should find only generated files. Then run
@@ -343,8 +331,12 @@ in `node_modules/eve/docs/` before changing it.
 - Mochi's job searches leave out jobs the person has applied to or is applying to
   (`findJobs` in `convex/agent.ts`). Failed and skipped ones still show.
 - `convex/agent.ts` — what those tools call. It needs `AGENT_SECRET`, so Tsenta
-  tokens never leave Convex. Read-only: `offer_application` only shows a job with
-  its Apply button, and the person's press does the rest.
+  tokens never leave Convex. Nothing here applies or sends: `offer_application` only
+  shows a job with its Apply button, and `save_note` shows a note with buttons to copy
+  or open it (`outreach-note.tsx`). The person's press does the rest.
+- A button in the morning brief sends its words and a hidden second part naming the
+  item (`src/lib/brief-ask.ts`). `agent/channels/eve.ts` looks that item up in the
+  person's own brief (`briefContext`) and tells Mochi what to do, so Mochi starts at once.
 
 Server-only secrets for the agent, in `.env.local` and on Vercel:
 `AI_GATEWAY_API_KEY` (`ANTHROPIC_API_KEY` for Haiku) and `AGENT_SECRET` (the same value as in Convex). Never give

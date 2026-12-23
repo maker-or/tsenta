@@ -22,7 +22,8 @@ export function AgentHeader({ children }: { children?: ReactNode }) {
 				Dashboard
 			</Button>
 			{children}
-			{coins !== null && <CoinBadge count={coins} />}
+			{/* Beside the sidebar, which has it, this would say it twice. */}
+			{coins !== null && <CoinBadge count={coins} className="md:hidden" />}
 		</div>
 	);
 }

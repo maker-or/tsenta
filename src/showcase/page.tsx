@@ -4,6 +4,7 @@ import { Canvas } from "@/showcase/canvas";
 import { chat } from "@/showcase/chat";
 import { type Entry, EntryFrame, type Setting, settle } from "@/showcase/entry";
 import { fullPages } from "@/showcase/full-pages";
+import { morningBrief } from "@/showcase/morning-brief";
 import { questions } from "@/showcase/questions";
 import { resumeReview } from "@/showcase/resume-review";
 import { Screen, useSharedTheme } from "@/showcase/screen";
@@ -20,7 +21,7 @@ const page = getRouteApi("/components");
  */
 const HOME = [topLines, topMatches, yourApplications];
 const APPLYING = [sidePanel, [questions, resumeReview]];
-const SCREENS = [chat, fullPages];
+const SCREENS = [chat, morningBrief, fullPages];
 const ENTRIES = [HOME, APPLYING, SCREENS].flat(2);
 
 export function ComponentsPage() {

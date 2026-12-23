@@ -7,7 +7,7 @@ import {
 } from "eve/client";
 import { openInteractions, turns } from "eve/events";
 import { useEveAgent } from "eve/react";
-import { AnimatePresence, motion } from "motion/react";
+import { AnimatePresence } from "motion/react";
 import {
 	Fragment,
 	type ReactNode,
@@ -34,6 +34,7 @@ import { MessageActions } from "@/components/message-actions";
 import { MochiPicture } from "@/components/mochi-picture";
 import { MochiScene } from "@/components/mochi-scene";
 import { MochiThinking } from "@/components/mochi-thinking";
+import { OutreachCard, type OutreachNote } from "@/components/outreach-note";
 import {
 	QuestionSteps,
 	StartsUnsentContext,
@@ -53,32 +54,31 @@ import { Skeleton } from "@/components/ui/skeleton";
 import {
 	type Applications,
 	canApply,
-	needsPerson,
 	useApplications,
 } from "@/components/use-applications";
 import { pressedJobId, pressMessage, similarJobs } from "@/lib/apply-press";
+import { askedFromBrief } from "@/lib/brief-ask";
 import { type FormField, readAnswers, SKIP_FORM } from "@/lib/inline-form";
 import {
 	isGreetingId,
 	MOCHI_GREETINGS,
 	pickGreeting,
 } from "@/lib/mochi-greetings";
-import { spring } from "@/lib/springs";
 import { TSENTA_SILENT } from "@/lib/unreachable";
 import { cn } from "@/lib/utils";
 import { NO_REPLY, whyNoReply } from "@/lib/why-no-reply";
 import type { api } from "../../convex/_generated/api";
-import type { Application } from "../../convex/applications";
 
 type FoundJobs = FunctionReturnType<typeof api.agent.findJobs>;
 
 const COLUMN = "mx-auto w-full max-w-[720px]";
 
 function textOf(message: EveMessage) {
-	// The id that comes with a press isn't something the person said.
-	const parts = pressedJobId(message.parts)
-		? message.parts.slice(0, 1)
-		: message.parts;
+	// The id that comes with a button isn't something the person said.
+	const parts =
+		pressedJobId(message.parts) || askedFromBrief(message.parts)
+			? message.parts.slice(0, 1)
+			: message.parts;
 	return parts
 		.flatMap((part) => (part.type === "text" && part.text ? [part.text] : []))
 		.join("\n\n");
@@ -113,9 +113,36 @@ function offeredJob(tool: EveToolPart): JobMatch | null {
 	return output?.job ?? null;
 }
 
+/** The note Mochi has written to someone. */
+function savedNote(tool: EveToolPart): OutreachNote | null {
+	if (tool.name !== "save_note" || tool.state !== "completed") return null;
+	const output = tool.output as Partial<OutreachNote> | null | undefined;
+	return output?.contactId && output.message ? (output as OutreachNote) : null;
+}
+
+type Contacts = FunctionReturnType<typeof api.agent.findContacts>["contacts"];
+
+/** Everyone Mochi found, to say on a note who it is for. */
+function contactsIn(messages: readonly EveMessage[]) {
+	return new Map(
+		messages.flatMap((message) =>
+			toolsOf(message).flatMap((tool) => {
+				if (tool.name !== "find_contacts" || tool.state !== "completed") {
+					return [];
+				}
+				const output = tool.output as { contacts?: Contacts } | undefined;
+				return (output?.contacts ?? []).map(
+					(contact) => [contact.contactId, contact] as const,
+				);
+			}),
+		),
+	);
+}
+
 type Section =
 	| { type: "text"; key: string; text: string }
 	| { type: "apply"; key: string; jobs: JobMatch[] }
+	| { type: "note"; key: string; note: OutreachNote }
 	| { type: "form"; key: string; tool: EveToolPart };
 
 /**
@@ -128,6 +155,7 @@ function sectionsOf(
 ): Section[] {
 	const sections: Section[] = [];
 	const offers = new Map<string, JobMatch>();
+	const notes = new Map<string, OutreachNote>();
 	for (const part of message.parts) {
 		if (part.type === "text" && part.text) {
 			const last = sections.at(-1);
@@ -144,7 +172,13 @@ function sectionsOf(
 		} else if (part.type === "tool") {
 			const job = offeredJob(part);
 			if (job) offers.set(job.id, job);
+			// Written again, only the last one counts.
+			const note = savedNote(part);
+			if (note) notes.set(`${note.contactId}-${note.channel}`, note);
 		}
+	}
+	for (const [key, note] of notes) {
+		sections.push({ type: "note", key: `note-${key}`, note });
 	}
 	for (const job of offers.values()) if (hide(job)) offers.delete(job.id);
 	if (offers.size > 0) {
@@ -271,6 +305,7 @@ function Reply({
 	message,
 	jobs,
 	sections,
+	contacts,
 	applications,
 	goesOn = false,
 	onAskAgain,
@@ -280,6 +315,7 @@ function Reply({
 	/** What it shows. */
 	jobs: JobMatch[];
 	sections: Section[];
+	contacts: ReturnType<typeof contactsIn>;
 	applications: Applications;
 	/** An application follows in the same reply, so it doesn't end here. */
 	goesOn?: boolean;
@@ -298,6 +334,11 @@ function Reply({
 						key={section.key}
 						jobs={section.jobs}
 						applications={applications}
+					/>
+				) : section.type === "note" ? (
+					<OutreachCard
+						key={section.key}
+						note={{ ...contacts.get(section.note.contactId), ...section.note }}
 					/>
 				) : section.type === "form" ? (
 					<ReplyForm
@@ -435,21 +476,19 @@ export function AgentChat({
 		return () => window.clearTimeout(timer);
 	}, [send]);
 
-	/** The waiting application they chose to carry on with, from the greeting. */
-	const [continued, setContinued] = useState<JobMatch | null>(null);
 	const jobsById = useMemo(
 		() =>
 			new Map(
 				[
-					...(continued ? [continued] : []),
 					...messages.flatMap((message) => [
 						...jobsOf(message),
 						...toolsOf(message).flatMap((tool) => offeredJob(tool) ?? []),
 					]),
 				].map((job) => [job.id, job] as const),
 			),
-		[messages, continued],
+		[messages],
 	);
+	const contacts = useMemo(() => contactsIn(messages), [messages]);
 	const sent = useMemo(
 		() =>
 			messages
@@ -536,9 +575,7 @@ export function AgentChat({
 	function sendMessage(text: string) {
 		send(
 			text,
-			greeting && !recorded
-				? { clientContext: { greeting, waiting: Boolean(suggested) } }
-				: undefined,
+			greeting && !recorded ? { clientContext: { greeting } } : undefined,
 		).catch(() => {});
 	}
 
@@ -557,7 +594,15 @@ export function AgentChat({
 		const job = jobId ? jobsById.get(jobId) : undefined;
 		// About the same job, not whichever one the words could also mean.
 		if (job) tellPressed(job);
-		else if (lastSent) sendMessage(lastSent);
+		// From the morning brief: with what it was about, not only the words.
+		else if (message && askedFromBrief(message.parts)) {
+			const parts = message.parts.flatMap((part) =>
+				part.type === "text"
+					? [{ type: "text" as const, text: part.text }]
+					: [],
+			);
+			send(parts).catch(() => {});
+		} else if (lastSent) sendMessage(lastSent);
 	}
 
 	const pressed = useMemo(() => {
@@ -569,15 +614,11 @@ export function AgentChat({
 		});
 		return places;
 	}, [messages, jobsById]);
-	const { applications, stepsAfterPress, rowsAt, reminders, panelJob } =
+	const { applications, stepsAfterPress, rowsAt, panelJob } =
 		useChatApplications({
 			applications: useApplications(),
 			jobs: jobsById,
 			pressed,
-			lastTurn: messages.reduce(
-				(found, message, index) => (message.role === "user" ? index : found),
-				-1,
-			),
 			messageCount: resuming ? undefined : messages.length,
 			replying: working,
 			onApply: tellPressed,
@@ -588,40 +629,6 @@ export function AgentChat({
 				}
 			},
 		});
-
-	// With the greeting, one application to pick up again. Only what was waiting when
-	// the chat opened: later ones have their own place in it.
-	const [suggested, setSuggested] = useState<Application | null | undefined>(
-		firstGreeting ? undefined : null,
-	);
-	if (suggested === undefined && applications.rows) {
-		setSuggested(
-			(messages.length === 0 &&
-				applications.rows.find(
-					({ stage, jobId, title, companyName }) =>
-						needsPerson(stage) && jobId && title && companyName,
-				)) ||
-				null,
-		);
-	}
-	function carryOn({ jobId, title, companyName, stage }: Application) {
-		if (!jobId || !title || !companyName) return;
-		// The list says no more about the job than this. Its page reads the rest.
-		setContinued({
-			id: jobId,
-			title,
-			companyName,
-			matchScore: null,
-			location: null,
-			companyType: null,
-			companySize: null,
-			employmentType: null,
-			level: null,
-			workplaceType: null,
-			url: null,
-		});
-		if (stage === "resume") applications.open(jobId);
-	}
 
 	// What became of each application is known a moment after the messages are.
 	const loading =
@@ -667,6 +674,7 @@ export function AgentChat({
 				message={message}
 				jobs={jobs}
 				sections={sections}
+				contacts={contacts}
 				applications={applications}
 				goesOn={goesOn}
 				onAskAgain={onAskAgain}
@@ -761,33 +769,6 @@ export function AgentChat({
 												{MOCHI_GREETINGS[greeting](name ? ` ${name}` : "")}
 											</ChatText>
 										)}
-										{name !== undefined && suggested && (
-											<motion.div
-												className="flex flex-col items-start gap-3"
-												initial={{ opacity: 0, y: 4 }}
-												animate={{ opacity: 1, y: 0 }}
-												transition={spring.moderate}
-											>
-												<ChatText from="mochi">
-													{suggested.stage === "resume"
-														? `Your resume for ${suggested.title} at ${suggested.companyName} is ready too. Want to look it over?`
-														: `You were also halfway through applying to ${suggested.title} at ${suggested.companyName}. Want to finish it?`}
-												</ChatText>
-												{!continued &&
-													suggested.jobId &&
-													needsPerson(
-														applications.stateOf(suggested.jobId).stage,
-													) && (
-														<Button
-															variant="secondary"
-															size="compact"
-															onClick={() => carryOn(suggested)}
-														>
-															Continue
-														</Button>
-													)}
-											</motion.div>
-										)}
 									</ChatRow>
 								</MessageScrollerItem>
 							)}
@@ -879,7 +860,6 @@ export function AgentChat({
 									<ChatRow from="mochi" thinking waiting={waitingForTool} />
 								</MessageScrollerItem>
 							)}
-							{reminders}
 							{closed ? (
 								<MessageScrollerItem>
 									<ChatRow from="mochi">

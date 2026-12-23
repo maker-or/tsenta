@@ -247,7 +247,15 @@ export function Canvas({
 			>
 				{children}
 			</motion.div>
-			<div className="absolute bottom-[calc(1rem+env(safe-area-inset-bottom,0px))] left-4 flex cursor-auto items-center gap-1 rounded-full border border-border bg-surface-1 p-1 shadow-surface-4">
+			{/* It would lie over the selected one. Closing that, or pressing beside it, shows
+			    all again. */}
+			<motion.div
+				inert={focused !== null}
+				initial={false}
+				animate={{ opacity: focused ? 0 : 1 }}
+				transition={focused ? spring.slow.exit : spring.slow}
+				className="absolute bottom-[calc(1rem+env(safe-area-inset-bottom,0px))] left-4 flex cursor-auto items-center gap-1 rounded-full border border-border bg-surface-1 p-1 shadow-surface-4"
+			>
 				<Button
 					variant="ghost"
 					size="icon-compact"
@@ -274,7 +282,7 @@ export function Canvas({
 				>
 					Show all
 				</Button>
-			</div>
+			</motion.div>
 		</main>
 	);
 }

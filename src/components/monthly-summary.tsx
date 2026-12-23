@@ -12,7 +12,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useDashboard } from "@/components/dashboard-data";
 import { PersonFace } from "@/components/person-face";
 import { Button } from "@/components/ui/button";
-import type { Applications } from "@/components/use-applications";
+import { type Applications, needsPerson } from "@/components/use-applications";
 import { fontWeights } from "@/lib/font-weight";
 import { useIcons } from "@/lib/icon-context";
 import { typeClass, useSizeContext } from "@/lib/size-context";
@@ -129,6 +129,57 @@ function InterviewsIcon({ className }: { className?: string }) {
 				strokeLinejoin="round"
 			/>
 		</svg>
+	);
+}
+
+function AttentionIcon({ className }: { className?: string }) {
+	return (
+		<svg
+			viewBox="0 0 32 32"
+			className={className}
+			fill="none"
+			aria-hidden="true"
+		>
+			<circle cx="16" cy="16" r="13.5" fill="currentColor" />
+			<rect x="14.2" y="8" width="3.6" height="10.5" rx="1.8" fill="#92400e" />
+			<circle cx="16" cy="22.8" r="2.2" fill="#92400e" />
+		</svg>
+	);
+}
+
+/** How many applications wait for them, whatever the month. It leads to those. */
+function NeedsAttention({
+	count,
+	onPress,
+}: {
+	count: number;
+	onPress: () => void;
+}) {
+	return (
+		<motion.span
+			initial={{ opacity: 0 }}
+			animate={{ opacity: 1 }}
+			transition={spring.moderate}
+		>
+			{/* biome-ignore lint/a11y/useValidAnchor: it leads down this page, and a button can’t break over lines like the text. */}
+			<a
+				href="#your-applications"
+				onClick={(event) => {
+					event.preventDefault();
+					onPress();
+				}}
+				className="-mx-1.5 rounded-lg box-decoration-clone px-1.5 py-0.5 transition-colors duration-80 hover:bg-hover hover:text-foreground active:bg-active focus-visible:outline-2 focus-visible:outline-[var(--focus-ring)]"
+			>
+				<AttentionIcon className="inline-flex h-[0.95em] w-auto align-middle text-amber-500" />{" "}
+				<span
+					className="text-amber-500 tabular-nums"
+					style={{ fontVariationSettings: fontWeights.semibold }}
+				>
+					{count}
+				</span>{" "}
+				{count === 1 ? "application needs" : "applications need"} your attention
+			</a>
+		</motion.span>
 	);
 }
 
@@ -294,10 +345,19 @@ function CompanyInitials({ names }: { names: string[] }) {
 
 export function MonthlySummary({
 	applications: { rows },
+	onAttention,
 }: {
 	applications: Applications;
+	/** Shows them the applications that need them. */
+	onAttention: () => void;
 }) {
 	const sent = rows?.filter(({ stage }) => stage === "sent");
+	// The same ones that have a button in Your applications.
+	const waiting =
+		rows?.filter(({ stage, jobId }) => jobId && needsPerson(stage)).length ?? 0;
+	const attention = waiting > 0 && (
+		<NeedsAttention count={waiting} onPress={onAttention} />
+	);
 	const companies = [
 		...new Set(sent?.flatMap(({ companyName }) => companyName ?? [])),
 	].slice(0, 3);
@@ -490,7 +550,7 @@ export function MonthlySummary({
 				>
 					first one
 				</span>
-				.
+				. {attention}
 			</p>
 		);
 	}
@@ -656,6 +716,7 @@ export function MonthlySummary({
 				/>
 			</MetricCountSlot>{" "}
 			{current.interviews === 1 ? "interview" : "interviews"}
+			{revealed >= LOAD_RESOLVE_MS.length && attention && <>. {attention}</>}
 		</p>
 	);
 }
