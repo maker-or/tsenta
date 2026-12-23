@@ -10,8 +10,24 @@ describe the real one, so don't design it unasked.
 
 - App shell: Fluid Functionalism `Sidebar` + `SidebarInset`, no topbar.
 - Home screen (`src/routes/_app/index.tsx`): monthly summary, composer, top matches, and
-  applications, on real Tsenta data. Keep the summary's timed shimmer. Do not
+  applications, all read through `convex/lib/tsenta.ts`. Keep the summary's timed shimmer. Do not
   add sections, controls, or copy without being asked.
+
+## Read this first: the app is not on the real Tsenta
+
+**Jobs, applications, profiles and the coin balance are made up right now.** They
+come from our own stand-in, because `TSENTA_MODE` is `sandbox`. Nothing done in the
+app reaches an employer or uses a real application. Only sign-in is real.
+
+- **Never set `TSENTA_MODE` to `live`, or call Tsenta's API any other way (curl, a
+  script, an MCP server), unless the user says so for that occasion.** Real
+  applications go to real employers in a person's name, and there are only about
+  200. They are saved for the final test.
+- Never present stand-in data as real, or a flow that works here as proven on Tsenta.
+- Don't add a second switch or fake data elsewhere: `TSENTA_MODE` is the only one.
+- To check which one is on: `bunx convex env get TSENTA_MODE`.
+- How it works: "The Tsenta sandbox". Going back: "Switching to the real Tsenta".
+  When the switch happens, update this section and rule 7 in `CLAUDE.md`.
 
 ## The one rule: Fluid Functionalism is the only UI library
 
@@ -184,6 +200,61 @@ it answers to applying, approving, sending and skipping is still a guess, listed
 the top of `convex/lib/sandbox/tools.ts`: check it with one real application. It
 has no PDF, cover letter, inbox or rate limits, and answers an option it doesn't
 handle with an error instead of ignoring it.
+
+### Switching to the real Tsenta
+
+Only when the user asks. The switch is one setting, and **nothing has to be deleted**:
+the stand-in refuses every call unless the mode is `sandbox`.
+
+Before:
+
+1. Fix F9 in `TO-DESIGN.md`: the chat can apply to the wrong one of two jobs with the
+   same title and company. Look through the rest of that list with the user.
+2. Make sure you are on the right deployment. The setting is per deployment, so
+   development can stay on `sandbox` while another one is `live`.
+3. Tell the user that applying changes two settings on their Tsenta account: "review
+   before submit" goes on and automatic resume approval goes off. Write down what
+   they were if they want them back.
+
+Switch, and switch back, with:
+
+```bash
+bunx convex env set TSENTA_MODE live
+bunx convex env set TSENTA_MODE sandbox
+```
+
+After:
+
+1. Look only, first: jobs, balance and applications should be the person's own. If it
+   says the connection ended, they sign in again. A yes given in one mode never works
+   in the other, and the sandbox's applications don't show.
+2. Send one real application, to a job the user picks, with the user pressing the
+   buttons. Compare each reply with the guesses listed at the top of
+   `convex/lib/sandbox/tools.ts`, and correct both the app and the stand-in.
+3. Real waits are minutes, not seconds, and failures have Tsenta's own wording. Check
+   `refusal()` in `convex/applications.ts`, which sorts them by their words.
+
+### Deleting the stand-in
+
+Not needed to go live, and testing without it uses real applications. If the user
+still wants it gone, go in this order, or Convex refuses the new schema:
+
+1. On every deployment, set the mode to `live` and run
+   `bunx convex run sandbox:reset`. It deletes the approvals and marks made in the sandbox, up to 2,000
+   at a time. Then clear `sandboxApplications` and `sandboxAccounts` in the Convex
+   dashboard. Never clear `users`, `sessions`, `connections` or `approvals`.
+2. In `convex/lib/tsenta.ts`, remove the `sandbox` branch in `connect`, move
+   `TOOLS_PATH` there from `sandbox/access.ts`, and fix the comment at the top.
+3. Delete `convex/sandbox.ts`, `convex/lib/sandbox/` and `convex/http.ts`. If
+   `http.ts` has other routes by then, remove only the stand-in's.
+4. In `convex/schema.ts`, remove both sandbox tables, `sandboxStatus` and `fields`,
+   and leave only `live` in `tsentaMode`. Do the same for `TSENTA_MODE` in
+   `convex/convex.config.ts`. Keep the setting and the `mode` field: approvals use them.
+5. Remove `resolveJsonModule` from `convex/tsconfig.json`, and these sandbox sections
+   here and in `CLAUDE.md`.
+6. `grep -rni sandbox convex src agent` should find only generated files. Then run
+   `bunx convex dev --once`, `bunx tsc --noEmit`, `bunx tsc --noEmit -p convex` and the
+   build.
 
 Rules:
 
