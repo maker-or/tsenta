@@ -236,8 +236,8 @@ is in one of them, never both.
   landing 00 responses and 00 interviews" to a new person. Seen. The three company
   logos are always the same, whoever they applied to. It doesn't change when they
   send one, only after a reload. Read. "01 applications" is wrong too.
-- [ ] **H11. The coin card always warns.** "You have only 25 coins left", and it would
-  say so at 200. Upgrade does nothing when pressed. Seen.
+- [ ] **H11. Upgrade does nothing when pressed.** Seen. (The card's constant "only 25
+  left" warning is gone: it is now one row, "25 coins left".)
 - [ ] **H12. Five tabs are not real:** Auto Apply, Tracker, Networking, Profile and
   Interview all show the "Hire me to complete" joke. Read. Hide them before other
   people use this, or build them.

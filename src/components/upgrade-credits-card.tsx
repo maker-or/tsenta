@@ -28,8 +28,6 @@ export function UpgradeCreditsCard({
 	const [flipCount, setFlipCount] = useState(0);
 	const [isHovered, setIsHovered] = useState(false);
 
-	const coinWord = count === 1 ? "coin" : "coins";
-
 	return (
 		<motion.div
 			onHoverStart={() => {
@@ -40,39 +38,38 @@ export function UpgradeCreditsCard({
 			}}
 			onHoverEnd={() => setIsHovered(false)}
 			className={cn(
-				"flex w-full flex-col items-center gap-3 rounded-[20px] border border-black/[0.06] bg-accent/70 px-3.5 pt-4 pb-3 text-center dark:border-white/[0.08]",
+				"flex w-full items-center gap-2 rounded-full border border-black/[0.06] bg-accent/70 p-1.5 pl-2 dark:border-white/[0.08]",
 				className,
 			)}
 		>
 			<GoldCoin
 				flipCount={flipCount}
 				isHovered={isHovered}
-				className="size-12"
+				className="size-7 shrink-0"
 			/>
 
 			<p
 				className={cn(
 					typeClass("caption", size),
-					"max-w-[21ch] leading-snug text-foreground/60",
+					"min-w-0 flex-1 truncate text-foreground/60",
 				)}
 				style={{ fontVariationSettings: fontWeights.normal }}
 			>
-				You have only{" "}
 				<strong
-					className="text-foreground"
+					className="text-foreground tabular-nums"
 					style={{ fontVariationSettings: fontWeights.bold }}
 				>
 					{count}
 				</strong>{" "}
-				{coinWord} left, upgrade to continue your job hunt
+				{count === 1 ? "coin" : "coins"} left
 			</p>
 
 			<Button
 				variant="secondary"
-				size="default"
+				size="compact"
 				onClick={onUpgrade}
 				style={UPGRADE_BUTTON_STYLE}
-				className="w-full border border-black/[0.06] dark:border-white/[0.08]"
+				className="shrink-0 border border-black/[0.06] dark:border-white/[0.08]"
 			>
 				Upgrade
 			</Button>
