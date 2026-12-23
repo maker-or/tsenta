@@ -1,5 +1,12 @@
 import { motion } from "motion/react";
-import { Fragment, type ReactNode, useEffect, useRef, useState } from "react";
+import {
+	Fragment,
+	type KeyboardEvent as KeyPress,
+	type ReactNode,
+	useEffect,
+	useRef,
+	useState,
+} from "react";
 import {
 	AccordionContent,
 	AccordionGroup,
@@ -213,6 +220,33 @@ export function StatePanel({
 	);
 }
 
+/**
+ * Fluid's list moves through every row inside it, also those of a smaller list under
+ * the chosen one. This does the same, with only the rows that are its own.
+ */
+function keepToOwnRows(event: KeyPress<HTMLDivElement>) {
+	const list = event.currentTarget;
+	const rows = [
+		...list.querySelectorAll<HTMLElement>("[data-fluid-hover-index]"),
+	].filter((row) => row.parentElement?.closest("[role=radiogroup]") === list);
+	const at = rows.indexOf(event.target as HTMLElement);
+	if (at < 0) return;
+	const next = {
+		ArrowDown: at + 1,
+		ArrowRight: at + 1,
+		ArrowUp: at - 1,
+		ArrowLeft: at - 1,
+		Home: 0,
+		End: rows.length - 1,
+	}[event.key];
+	if (next === undefined) return;
+	event.preventDefault();
+	event.stopPropagation();
+	const row = rows[(next + rows.length) % rows.length];
+	row.focus();
+	row.click();
+}
+
 function Options({
 	label,
 	options,
@@ -233,6 +267,7 @@ function Options({
 			className="w-full"
 			value={value in options ? value : ""}
 			onValueChange={onChange}
+			onKeyDownCapture={keepToOwnRows}
 		>
 			{Object.entries(options).flatMap(([option, named], index) => [
 				<Row

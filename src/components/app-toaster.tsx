@@ -81,9 +81,11 @@ const UNDO_TOAST_ID = "undo";
 
 function UndoToast({
 	message,
+	action,
 	onUndo,
 }: {
 	message: string;
+	action: string;
 	onUndo: () => void;
 }) {
 	const { size } = useSizeContext();
@@ -104,18 +106,23 @@ function UndoToast({
 				{message}
 			</p>
 			<Button variant="secondary" size="compact" onClick={onUndo}>
-				Undo
+				{action}
 			</Button>
 		</Elevated>
 	);
 }
 
 /** Say what was just done, with a way back. A newer one takes its place. */
-export function showUndoToast(message: string, onUndo: () => void) {
+export function showUndoToast(
+	message: string,
+	onUndo: () => void,
+	action = "Undo",
+) {
 	toast.custom(
 		(id) => (
 			<UndoToast
 				message={message}
+				action={action}
 				onUndo={() => {
 					toast.dismiss(id);
 					onUndo();

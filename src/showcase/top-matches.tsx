@@ -7,7 +7,7 @@ import {
 } from "@/components/use-applications";
 import { defineEntry } from "@/showcase/entry";
 import { pretendApplying } from "@/showcase/pretend-applying";
-import { PretendBackend } from "@/showcase/pretend-backend";
+import { PretendBackend, wait } from "@/showcase/pretend-backend";
 import { jobs as allJobs, longJob } from "@/showcase/samples";
 
 function Section({
@@ -85,6 +85,8 @@ export const topMatches = defineEntry<MatchValues>({
 	Demo({ values }) {
 		const [answers] = useState(() => pretendApplying());
 		const [first, ...rest] = allJobs.slice(0, 6);
+		// Trying again works here.
+		const [state, setState] = useState(values.state);
 		const parts: Record<string, Dashboard["jobs"]> = {
 			loading: { status: "loading" },
 			error: { status: "error", message: "This didn’t load. Try again." },
@@ -111,7 +113,12 @@ export const topMatches = defineEntry<MatchValues>({
 			<PretendBackend
 				answers={answers}
 				dashboard={{
-					jobs: parts[values.state] ?? {
+					async reload() {
+						setState("loading");
+						await wait(1_200);
+						setState("ready");
+					},
+					jobs: parts[state] ?? {
 						status: "ready",
 						data: {
 							items: [values.longText ? longJob(first) : first, ...rest],

@@ -102,7 +102,9 @@ export const questions = defineEntry<QuestionValues>({
 					},
 				],
 	Demo({ values, restart }) {
-		const [done, setDone] = useState<FormAnswers | "skipped" | null>(null);
+		const [done, setDone] = useState<FormAnswers | "skipped" | "sent" | null>(
+			null,
+		);
 		const [unsent, setUnsent] = useState(values.state === "unsent");
 		const fields = useMemo(() => {
 			const first: FormField = {
@@ -126,17 +128,22 @@ export const questions = defineEntry<QuestionValues>({
 			return (
 				<UnsentAnswers
 					problem="That didn’t send. Your answers are still here."
-					onRetry={() => setDone({})}
+					onRetry={() => {
+						setUnsent(false);
+						setDone("sent");
+					}}
 					onChange={() => setUnsent(false)}
 				/>
 			);
 		}
 		if (done) {
-			const given = done === "skipped" ? [] : Object.entries(done);
+			const given = typeof done === "string" ? [] : Object.entries(done);
 			return (
 				<Finished restart={restart}>
 					{done === "skipped" ? (
 						"Skipped. Mochi carries on without the answers."
+					) : done === "sent" ? (
+						"Sent. Mochi carries on with your answers."
 					) : (
 						<dl className="flex flex-col gap-2">
 							{given.map(([label, answer]) => {

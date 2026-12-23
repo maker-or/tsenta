@@ -17,7 +17,7 @@ import {
 import { MochiScene } from "@/components/mochi-scene";
 import { SignIn } from "@/components/sign-in";
 import { CandyMark } from "@/components/tsenta-logo";
-import { forgetKept } from "@/lib/kept";
+import { forgetKept, keepFor } from "@/lib/kept";
 import { api } from "../../convex/_generated/api";
 
 const convexUrl = import.meta.env.VITE_CONVEX_URL as string | undefined;
@@ -87,7 +87,7 @@ export function Connecting({ stayAt }: { stayAt?: "logo" | "offline" }) {
 	}, [stayAt]);
 	return (
 		<main
-			aria-busy="true"
+			aria-busy={!late}
 			className="grid min-h-dvh place-items-center bg-surface-1"
 		>
 			{late ? (
@@ -163,6 +163,8 @@ function SessionGate({ children }: { children: ReactNode }) {
 		);
 	}
 	if (!session) return <Connecting />;
+	// Before anything on the page reads them.
+	keepFor(session.email);
 	return (
 		<SessionContext.Provider value={session}>
 			{children}

@@ -91,6 +91,33 @@ const START_CHECKS = 5;
 const START_CHECK_MS = 2_000;
 const DRAFTS = "drafts";
 
+/** An answer they cleared is undefined, which JSON would leave out: the first answer
+ * would then come back. So it is kept as null. */
+function keepDrafts(drafts: Record<string, FormDraft>) {
+	keep(
+		DRAFTS,
+		mapAnswers(drafts, (answer) => answer ?? null),
+	);
+}
+const readDrafts = (): Record<string, FormDraft> =>
+	mapAnswers(
+		readKept<Record<string, Record<string, FormAnswer | null>>>(DRAFTS) ?? {},
+		(answer) => answer ?? undefined,
+	);
+function mapAnswers<From, To>(
+	drafts: Record<string, Record<string, From>>,
+	change: (answer: From) => To,
+): Record<string, Record<string, To>> {
+	return Object.fromEntries(
+		Object.entries(drafts).map(([id, draft]) => [
+			id,
+			Object.fromEntries(
+				Object.entries(draft).map(([label, answer]) => [label, change(answer)]),
+			),
+		]),
+	);
+}
+
 /** The person's applications, and the buttons that move them along. */
 export function useApplications() {
 	const { token } = useSession();
@@ -128,11 +155,11 @@ export function useApplications() {
 	const [showTimeline, setShowTimeline] = useState(false);
 	const [passed, setPassed] = useState<string[]>([]);
 	// The components page has no token, and keeps nothing.
-	const [drafts, setDrafts] = useState<Record<string, FormDraft>>(
-		() => (token && readKept<Record<string, FormDraft>>(DRAFTS)) || {},
+	const [drafts, setDrafts] = useState<Record<string, FormDraft>>(() =>
+		token ? readDrafts() : {},
 	);
 	useEffect(() => {
-		if (token) keep(DRAFTS, drafts);
+		if (token) keepDrafts(drafts);
 	}, [drafts, token]);
 
 	const latest = useRef(0);
@@ -447,12 +474,17 @@ export function useApplications() {
 			savePass({ sessionToken: token, jobId: id, passed: true }).catch(
 				takeBack,
 			);
-			showUndoToast(`Passed on ${title}`, () => {
+			const undo = () => {
 				takeBack();
 				savePass({ sessionToken: token, jobId: id, passed: false }).catch(
-					() => {},
+					() => {
+						// It is still passed on, so it shouldn't look as if it came back.
+						setPassed((all) => [...all, id]);
+						showUndoToast(`Couldn’t bring back ${title}`, undo, "Try again");
+					},
 				);
-			});
+			};
+			showUndoToast(`Passed on ${title}`, undo);
 		},
 	};
 }
@@ -460,6 +492,8 @@ export function useApplications() {
 export type Applications = ReturnType<typeof useApplications> & {
 	/** Asks Mochi for jobs like this one, in the chat they are in. */
 	findSimilar?: (job: JobMatch) => void;
+	/** Shows why they can't apply to it, where the chat says so. */
+	view?: (id: string) => void;
 };
 
 /** An applied-to job that is no longer among the matches: only its names are known. */

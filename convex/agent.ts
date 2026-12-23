@@ -210,7 +210,8 @@ export const getProfile = action({
 	},
 });
 
-const MAX_REFUSED = 5;
+/** How many postings to ask Tsenta for at the same time. */
+const AT_ONCE = 5;
 
 export const listApplications = action({
 	args: { ...caller, query: v.optional(v.string()), limit: v.number() },
@@ -227,7 +228,9 @@ export const listApplications = action({
 			companyName: string | null;
 		}) =>
 			!wanted ||
-			`${row.title} ${row.companyName}`.toLowerCase().includes(wanted);
+			`${row.title ?? ""} ${row.companyName ?? ""}`
+				.toLowerCase()
+				.includes(wanted);
 
 		// One job tried twice is one job: only the latest try counts.
 		const latest = new Map<string, Application>();
@@ -236,26 +239,40 @@ export const listApplications = action({
 			const known = latest.get(key);
 			if (!known || (!isLive(known) && isLive(row))) latest.set(key, row);
 		}
-		// Refused before there was an application, so Tsenta doesn't list them.
-		const neverStarted = await Promise.all(
-			refused
-				.filter(({ jobId }) => {
-					const row = latest.get(jobId);
-					return !row || !isLive(row);
-				})
-				.slice(0, MAX_REFUSED)
-				.map(async ({ jobId, reason }) => {
-					latest.delete(jobId);
+		// Refused before there was an application, so Tsenta doesn't list them. An
+		// earlier try at the same job is the same job, and says what it is called.
+		const neverStarted = refused.flatMap(({ jobId, reason }) => {
+			const row = latest.get(jobId);
+			if (row && isLive(row)) return [];
+			latest.delete(jobId);
+			return [
+				{
+					jobId,
+					title: row?.title ?? null,
+					companyName: row?.companyName ?? null,
+					status: NEVER[reason],
+				},
+			];
+		});
+		// Names are only needed to search by, and for the few that are shown.
+		const named = wanted ? neverStarted : neverStarted.slice(0, limit);
+		for (let at = 0; at < named.length; at += AT_ONCE) {
+			await Promise.all(
+				named.slice(at, at + AT_ONCE).map(async (row) => {
+					if (row.title && row.companyName) return;
 					try {
-						const result = await callTool("get-job-details", { jobId });
+						const result = await callTool("get-job-details", {
+							jobId: row.jobId,
+						});
 						const job = parseJob(asRecord(result.job) ?? result);
-						return job && { ...job, jobId, status: NEVER[reason] };
+						row.title ??= job?.title ?? null;
+						row.companyName ??= job?.companyName ?? null;
 					} catch {
-						// The posting is gone, and nothing else says what it was.
-						return null;
+						// The posting is gone. It still counts, without its name.
 					}
 				}),
-		);
+			);
+		}
 		const rows = [...latest.values()].filter(matches);
 		const group = (stages: Application["stage"][]) => {
 			const all = rows.filter(({ stage }) => stages.includes(stage));
@@ -270,22 +287,14 @@ export const listApplications = action({
 			};
 		};
 		const notSent = group(["failed", "skipped"]);
-		const extra = neverStarted
-			.filter((job) => job !== null)
-			.filter(matches)
-			.map(({ jobId, title, companyName, status }) => ({
-				jobId,
-				title,
-				companyName,
-				status,
-			}));
+		const extra = neverStarted.filter(matches);
 		return {
 			sent: group(["sent"]),
 			waitingForThem: group(["resume", "form"]),
 			underway: group(["tailoring", "filling", "sending", "other"]),
 			notSent: {
 				total: notSent.total + extra.length,
-				newest: [...extra, ...notSent.newest],
+				newest: [...extra, ...notSent.newest].slice(0, limit),
 			},
 		};
 	},

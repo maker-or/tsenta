@@ -296,7 +296,9 @@ export function pretendMochi({
 			const { interactionId, ...value } = answer;
 			settle(interactionId, value);
 			take(async () => {
+				const mine = stops;
 				await wait(THINKING_MS);
+				if (mine !== stops) return;
 				await write(messageId, afterAnswer);
 			});
 		},

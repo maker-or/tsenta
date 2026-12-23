@@ -322,21 +322,22 @@ export function QuestionSteps({
 	const questions = useMemo(() => fields.map(toQuestion), [fields]);
 	// The components page has no token, and keeps nothing.
 	const token = useContext(SessionContext)?.token;
-	const labels = fields.map(({ label }) => label).join("\n");
+	// Answers only fit the questions they were given to, choices and limits included.
+	const asked = useMemo(() => JSON.stringify(fields), [fields]);
 	const [kept] = useState(() => {
 		const last = token
-			? readKept<{ labels: string; index: number; given: Given }>(keepAs)
+			? readKept<{ asked: string; index: number; given: Given }>(keepAs)
 			: null;
-		return last?.labels === labels ? last : null;
+		return last?.asked === asked ? last : null;
 	});
 	const [index, setIndex] = useState(kept?.index ?? 0);
 	const [given, setGiven] = useState<Given>(kept?.given ?? {});
 	const field = fields[index];
 	useEffect(() => {
 		if (token && Object.keys(given).length) {
-			keep(keepAs, { labels, index, given });
+			keep(keepAs, { asked, index, given });
 		}
-	}, [token, keepAs, labels, index, given]);
+	}, [token, keepAs, asked, index, given]);
 
 	function finish(all: Given) {
 		onComplete(

@@ -19,12 +19,15 @@ interface ThemeContextValue {
 	theme: Theme;
 	resolvedTheme: ResolvedTheme;
 	setTheme: (theme: Theme) => void;
+	/** Only here, for a choice made and saved in another window. */
+	applyTheme: (theme: Theme) => void;
 }
 
 const ThemeContext = createContext<ThemeContextValue>({
 	theme: "light",
 	resolvedTheme: "light",
 	setTheme: () => {},
+	applyTheme: () => {},
 });
 
 export const THEME_KEY = "tsenta-theme";
@@ -135,7 +138,7 @@ export function ThemeProvider({
 	}, [resolvedTheme, setTheme]);
 
 	const value = useMemo<ThemeContextValue>(
-		() => ({ theme, resolvedTheme, setTheme }),
+		() => ({ theme, resolvedTheme, setTheme, applyTheme: setThemeState }),
 		[theme, resolvedTheme, setTheme],
 	);
 

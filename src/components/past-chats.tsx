@@ -50,7 +50,11 @@ export function PastChats({
 				/>
 				<DropdownSeparator />
 				<DropdownLabel>
-					{chats?.length === 0 ? "No past chats yet" : "Past chats"}
+					{!chats
+						? "Loading past chats…"
+						: chats.length
+							? "Past chats"
+							: "No past chats yet"}
 				</DropdownLabel>
 				{chats?.map(({ chatId, title }, index) => (
 					<MenuItem

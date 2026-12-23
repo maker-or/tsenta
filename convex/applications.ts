@@ -510,7 +510,7 @@ export const redoResume = action({
 		instructions: v.string(),
 	},
 	handler: async (ctx, { sessionToken, applicationId, instructions }) => {
-		const userId = await requireUser(ctx, sessionToken);
+		const { userId, callTool } = await begin(ctx, sessionToken);
 		const wanted = instructions.trim().slice(0, MAX_INSTRUCTIONS);
 		if (!wanted) throw appError("tsenta", "Say what should change first.");
 		try {
@@ -523,7 +523,23 @@ export const redoResume = action({
 					seen: await sha256(wanted),
 				},
 				undefined,
-				async () => ({ instructions: wanted }),
+				async () => {
+					// Tsenta would also redo one that is past this, and then it could never
+					// be approved again: a resume is approved once.
+					const { applications } = await readApplications(
+						ctx,
+						userId,
+						callTool,
+					);
+					const now = applications.find(({ id }) => id === applicationId);
+					if (now?.stage !== "resume") {
+						throw appError(
+							"changed",
+							"This application has already moved on, so its resume can’t be changed.",
+						);
+					}
+					return { instructions: wanted };
+				},
 			);
 		} catch (error) {
 			const said = error instanceof ConvexError ? error.data?.message : "";

@@ -6,6 +6,8 @@ import {
 } from "convex/server";
 import { ConvexError } from "convex/values";
 import { type ReactNode, useState } from "react";
+import { toast } from "sonner";
+import { AskAgentContext } from "@/components/agent-prompt";
 import { type Dashboard, DashboardContext } from "@/components/dashboard-data";
 import { SessionContext } from "@/components/session";
 import type { api } from "../../convex/_generated/api";
@@ -26,12 +28,16 @@ export const wait = (ms: number) =>
 export const failure = (code: AppErrorCode, message: string) =>
 	new ConvexError({ code, message });
 
+const noChatHere = () => {
+	toast("In the app, this opens a chat with Mochi.");
+};
 const SESSION = { token: "", email: "sam.rivera@example.com", signOut() {} };
 const DASHBOARD: Omit<Dashboard, "balance" | "updateBalance"> = {
 	jobs: { status: "loading" },
 	months: { status: "loading" },
 	firstName: { status: "ready", data: "Sam" },
 	reload() {},
+	refreshMonths() {},
 };
 
 /**
@@ -77,7 +83,9 @@ export function PretendBackend({
 						...dashboard,
 					}}
 				>
-					{children}
+					<AskAgentContext.Provider value={noChatHere}>
+						{children}
+					</AskAgentContext.Provider>
 				</DashboardContext.Provider>
 			</SessionContext.Provider>
 		</ConvexProvider>

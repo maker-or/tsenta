@@ -1,6 +1,7 @@
 // Answers someone has typed and not sent, kept so a reload doesn't lose them. Only
 // for this tab, since they can be personal: closing it or signing out forgets them.
 const PREFIX = "tsenta-kept:";
+const OWNER = "owner";
 
 export function readKept<T>(key: string): T | null {
 	try {
@@ -19,6 +20,13 @@ export function keep(key: string, value: unknown) {
 	} catch {
 		// Storage can be unavailable: the answers then last until a reload.
 	}
+}
+
+/** Whose answers these are. Another person's are forgotten before they are read. */
+export function keepFor(person: string) {
+	if (readKept<string>(OWNER) === person) return;
+	forgetKept();
+	keep(OWNER, person);
 }
 
 export function forgetKept() {

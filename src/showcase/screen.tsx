@@ -110,15 +110,16 @@ export function Screen({ entry }: { entry: Entry }) {
 
 /** Light and dark switch together on the canvas and in the windows on it. */
 export function useSharedTheme() {
-	const { setTheme } = useTheme();
+	const { applyTheme } = useTheme();
 	useEffect(() => {
 		// Fires in every window but the one that made the change.
 		const onStorage = ({ key, newValue }: StorageEvent) => {
 			if (key === THEME_KEY && (newValue === "light" || newValue === "dark")) {
-				setTheme(newValue);
+				// Saving it again would set the windows off against each other.
+				applyTheme(newValue);
 			}
 		};
 		window.addEventListener("storage", onStorage);
 		return () => window.removeEventListener("storage", onStorage);
-	}, [setTheme]);
+	}, [applyTheme]);
 }

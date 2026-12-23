@@ -143,7 +143,16 @@ export function useChatApplications({
 
 	const chat: Applications = {
 		...applications,
-		findSimilar: onFindSimilar,
+		findSimilar(job) {
+			// On a phone the panel would cover the answer.
+			select(null);
+			onFindSimilar(job);
+		},
+		view(id: string) {
+			// This chat may say it already, further up.
+			if (pressed.has(id) || placed[id] !== undefined) goTo(id);
+			else chat.open(id);
+		},
 		open(id: string) {
 			setOpened(stateOf(id).stage);
 			open(id);
@@ -348,7 +357,7 @@ export function ApplyCards({
 	applications: Applications;
 }) {
 	const { size } = useSizeContext();
-	const { selectedMatchId, select, apply, stateOf } = applications;
+	const { selectedMatchId, select, apply, view, stateOf } = applications;
 	const [showAll, setShowAll] = useState(false);
 	return (
 		<div className="flex flex-col gap-2">
@@ -379,6 +388,11 @@ export function ApplyCards({
 									short
 									state={stateOf(job.id)}
 									onPress={() => apply(job.id)}
+									onView={
+										view && stateOf(job.id).problem?.picture
+											? () => view(job.id)
+											: undefined
+									}
 								/>
 							)}
 						</CardFooter>

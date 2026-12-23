@@ -52,31 +52,26 @@ function placeholderStats(): MonthlySummaryStat[] {
 }
 
 function useMonthlyStats(sentIds: string | undefined) {
-	const { months } = useDashboard();
+	const { months, refreshMonths } = useDashboard();
 	const [placeholder] = useState(placeholderStats);
 	const data = months.status === "ready" ? months.data : null;
-	// What was sent since these numbers loaded isn't in them yet.
-	const counted = useRef<{ data: typeof data; ids: string[] } | null>(null);
-	const ids = useMemo(
-		() => sentIds?.split(" ").filter(Boolean) ?? null,
-		[sentIds],
-	);
-	const [added, setAdded] = useState(0);
+	// Something was sent, so these numbers are old. They are asked for again rather
+	// than added to here: nothing says which applications they already count.
+	const before = useRef<string[] | null>(null);
 	useEffect(() => {
-		if (!data || !ids) return;
-		if (counted.current?.data !== data) counted.current = { data, ids };
-		const before = counted.current.ids;
-		setAdded(ids.filter((id) => !before.includes(id)).length);
-	}, [data, ids]);
+		if (sentIds === undefined) return;
+		const ids = sentIds.split(" ").filter(Boolean);
+		const known = before.current;
+		before.current = ids;
+		if (known && ids.some((id) => !known.includes(id))) refreshMonths();
+	}, [sentIds, refreshMonths]);
 	const stats = useMemo(
 		() =>
-			data?.map((row, index) => ({
+			data?.map((row) => ({
 				...row,
-				applications:
-					row.applications + (index === data.length - 1 ? added : 0),
 				month: monthName(new Date(`${row.month}-01T00:00:00Z`)),
 			})) ?? placeholder,
-		[data, placeholder, added],
+		[data, placeholder],
 	);
 	return { stats, status: months.status };
 }
@@ -194,12 +189,15 @@ const DIGIT_SLOT_STYLE = (delayMs: number, reducedMotion: boolean) => ({
 });
 
 function MetricCountSlot({
+	count,
 	ready,
 	delayMs,
 	reducedMotion,
 	className,
 	children,
 }: {
+	/** Undefined while it loads. */
+	count: number | undefined;
 	ready: boolean;
 	delayMs: number;
 	reducedMotion: boolean;
@@ -213,13 +211,14 @@ function MetricCountSlot({
 				className,
 			)}
 		>
-			{/* Room for one digit, so little shifts when the counts are there. */}
+			{/* Room for the count as soon as it is known, which is before it shows. Until
+			    then, for the two digits most have. */}
 			<span
 				aria-hidden="true"
 				className="invisible col-start-1 row-start-1 select-none"
 				style={{ fontVariationSettings: fontWeights.semibold }}
 			>
-				0
+				{count ?? "00"}
 			</span>
 			<AnimatePresence mode="popLayout" initial={false}>
 				{ready ? (
@@ -332,7 +331,10 @@ export function MonthlySummary({
 	const [isHovered, setIsHovered] = useState(false);
 	const [isDragging, setIsDragging] = useState(false);
 
-	const monthRef = useRef<HTMLButtonElement>(null);
+	// Kept as state, since the month comes and goes with what there is to say.
+	const [monthButton, setMonthButton] = useState<HTMLButtonElement | null>(
+		null,
+	);
 	const dragLastYRef = useRef(0);
 	const dragMovedRef = useRef(false);
 	const suppressClickRef = useRef(false);
@@ -345,6 +347,7 @@ export function MonthlySummary({
 		sent?.map(({ id }) => id).join(" "),
 	);
 	const current = stats[monthIndex];
+	const known = status === "ready" ? current : undefined;
 	const failed = status === "error";
 	const { jobs, reload } = useDashboard();
 	const revealed = status === "loading" ? 0 : loadedCount;
@@ -407,9 +410,8 @@ export function MonthlySummary({
 		window.addEventListener("pointercancel", cleanup);
 	};
 
-	// biome-ignore lint/correctness/useExhaustiveDependencies: the month is a new element after a failed load.
 	useEffect(() => {
-		const el = monthRef.current;
+		const el = monthButton;
 		if (!el) return;
 
 		const handleWheel = (event: WheelEvent) => {
@@ -440,7 +442,7 @@ export function MonthlySummary({
 				window.clearTimeout(wheelResetTimerRef.current);
 			}
 		};
-	}, [failed]);
+	}, [monthButton]);
 
 	// Never a zero here: that would be a false claim.
 	if (failed) {
@@ -504,7 +506,7 @@ export function MonthlySummary({
 			)}
 			In{" "}
 			<button
-				ref={monthRef}
+				ref={setMonthButton}
 				type="button"
 				onPointerDown={handlePointerDown}
 				onClick={() => {
@@ -607,6 +609,7 @@ export function MonthlySummary({
 				</>
 			)}
 			<MetricCountSlot
+				count={known?.applications}
 				ready={revealed >= 1}
 				delayMs={SHIMMER_DELAY_MS[0]}
 				reducedMotion={prefersReducedMotion ?? false}
@@ -621,6 +624,7 @@ export function MonthlySummary({
 			{current.applications === 1 ? "application" : "applications"}, landing{" "}
 			<ResponseIcon className="inline-flex h-[0.95em] w-auto align-middle text-green-500" />{" "}
 			<MetricCountSlot
+				count={known?.responses}
 				ready={revealed >= 2}
 				delayMs={SHIMMER_DELAY_MS[1]}
 				reducedMotion={prefersReducedMotion ?? false}
@@ -637,6 +641,7 @@ export function MonthlySummary({
 			{current.responses === 1 ? "response" : "responses"} and{" "}
 			<InterviewsIcon className="inline-flex h-[1.05em] w-auto align-middle text-violet-500" />{" "}
 			<MetricCountSlot
+				count={known?.interviews}
 				ready={revealed >= 3}
 				delayMs={SHIMMER_DELAY_MS[2]}
 				reducedMotion={prefersReducedMotion ?? false}

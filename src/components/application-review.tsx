@@ -115,13 +115,15 @@ export function useReview<T>(
 		setData(null);
 		setAttempt((count) => count + 1);
 	}, []);
-	/** Loads again with the last one still on screen. */
+	/** Loads again with the last one still on screen. False when it didn't load. */
 	const recheck = useCallback(async () => {
 		try {
 			setData(await load({ sessionToken: token, applicationId }));
+			return true;
 		} catch (cause) {
 			setError(errorMessage(cause));
 			setUnreachable(errorCode(cause) === "unavailable");
+			return false;
 		}
 	}, [load, token, applicationId]);
 	return { data, error, unreachable, reload, recheck };
@@ -151,6 +153,8 @@ export function useDecision(applications: Applications, reload: () => void) {
 		// It may have gone through even when the answer got lost.
 		const list = await applications.refresh();
 		setLost(done && list === null);
+		// Redone so fast that it is ready again: what is on screen is the old one.
+		if (done && which === "redo" && list) reload();
 		setDoing(null);
 	}
 	return {
@@ -162,7 +166,10 @@ export function useDecision(applications: Applications, reload: () => void) {
 				message="That went through, but we couldn’t check where it is now."
 				action="Check again"
 				onRetry={async () => {
-					if (await applications.refresh()) setLost(false);
+					if (!(await applications.refresh())) return;
+					setLost(false);
+					// What was on screen before may have changed since.
+					reload();
 				}}
 			/>
 		) : null,
@@ -222,8 +229,10 @@ export function DetailsReview({
 					setProblem(null);
 					try {
 						await checkDetails();
+						return true;
 					} catch (error) {
 						setProblem(errorMessage(error));
+						return false;
 					}
 				}}
 			>
@@ -501,7 +510,10 @@ export function ResumeReview({
 	const [changing, setChanging] = useState(false);
 	const { doing, problem, unchecked, decide, skip } = useDecision(
 		applications,
-		reload,
+		() => {
+			setChanging(false);
+			reload();
+		},
 	);
 
 	if (unchecked) return unchecked;

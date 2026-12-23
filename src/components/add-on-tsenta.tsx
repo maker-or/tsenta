@@ -20,7 +20,7 @@ export function AddOnTsenta({
 	items: string[];
 	/** Where on Tsenta it goes, as in "Open your profile". */
 	place: string;
-	/** Looks again. */
+	/** Looks again. False when it couldn’t, so nothing is known. */
 	onAdded: () => unknown;
 	/** They said they had added it before, and it still wasn’t there. */
 	stillMissing?: boolean;
@@ -62,10 +62,9 @@ export function AddOnTsenta({
 					onClick={async () => {
 						setChecking(true);
 						try {
-							await onAdded();
+							setLooked((await onAdded()) !== false);
 						} finally {
 							setChecking(false);
-							setLooked(true);
 						}
 					}}
 				>

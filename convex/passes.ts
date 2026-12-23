@@ -25,7 +25,7 @@ export const set = mutation({
 	},
 });
 
-/** The newest are enough: postings are gone from the matches within weeks. */
+/** All of them. The limit is only what Convex can hand over at once. */
 export const jobIds = internalQuery({
 	args: { userId: v.id("users") },
 	handler: async (ctx, { userId }) => {
@@ -33,7 +33,7 @@ export const jobIds = internalQuery({
 			.query("passes")
 			.withIndex("by_user", (q) => q.eq("userId", userId))
 			.order("desc")
-			.take(300);
+			.take(8_000);
 		return passes.map(({ jobId }) => jobId);
 	},
 });

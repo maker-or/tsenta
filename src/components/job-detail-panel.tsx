@@ -2,6 +2,7 @@ import { useAction } from "convex/react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import {
+	FailureNote,
 	FormReview,
 	ResumeReview,
 	WentWrong,
@@ -198,7 +199,7 @@ export function JobDetailPanel({
 	applications,
 	inChat = false,
 }: JobDetailPanelProps) {
-	const { apply, passed, select, stateOf } = applications;
+	const { apply, passed, select, stateOf, view } = applications;
 	const onClose = () => select(null);
 	const { size } = useSizeContext();
 	const icons = useIcons();
@@ -207,11 +208,16 @@ export function JobDetailPanel({
 	const GlobeIcon = icons.globe;
 	const BackIcon = icons["arrow-left"];
 	const CloseIcon = icons.x;
-	const stage = match ? stateOf(match.id).stage : "none";
+	const state = match ? stateOf(match.id) : null;
+	const stage = state?.stage ?? "none";
+	/** Why they can never apply to it. The chat has no other place for an old one. */
+	const deadEnd = state?.problem?.picture !== undefined;
 	// Skipping a job, or putting it off, goes back to its description.
 	const showTimeline =
 		applications.showTimeline &&
-		(inChat ? stage === "resume" || stage === "form" : !canApply(stage));
+		(inChat
+			? stage === "resume" || stage === "form" || deadEnd
+			: !canApply(stage));
 	const close = useRef(onClose);
 	close.current = onClose;
 
@@ -321,7 +327,14 @@ export function JobDetailPanel({
 
 							{showTimeline && inChat ? (
 								<div className="mt-7 pb-4">
-									{stage === "form" ? (
+									{deadEnd ? (
+										<FailureNote
+											job={match}
+											problem={state?.problem}
+											applicationId={state?.application?.id}
+											applications={applications}
+										/>
+									) : stage === "form" ? (
 										<FormReview
 											inPanel
 											job={match}
@@ -436,7 +449,11 @@ export function JobDetailPanel({
 									state={stateOf(match.id)}
 									onPress={() => apply(match.id)}
 									onView={
-										inChat ? undefined : () => applications.open(match.id)
+										!inChat
+											? () => applications.open(match.id)
+											: view && deadEnd
+												? () => view(match.id)
+												: undefined
 									}
 								/>
 							</div>

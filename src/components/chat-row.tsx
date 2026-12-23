@@ -54,13 +54,25 @@ export function ChatRow({
 				{thinking && (
 					<div className="flex flex-wrap items-center gap-3">
 						<MochiWaiting on={waiting} />
-						{aside}
+						{!scene && aside}
 					</div>
 				)}
 			</SceneRowProvider>
 		</div>
 	);
-	if (from === "mochi") return <MochiStage scene={scene}>{words}</MochiStage>;
+	if (from === "mochi") {
+		return (
+			<div className="flex w-full flex-col gap-3">
+				<MochiStage scene={scene}>{words}</MochiStage>
+				{/* Stopping is wanted most when it looks stuck. In line with the words. */}
+				{scene && thinking && aside && (
+					<div className="flex flex-wrap gap-3 pl-13.5 empty:hidden md:pl-16">
+						{aside}
+					</div>
+				)}
+			</div>
+		);
+	}
 	return (
 		// The person's face is at the end of the message, where the bubble's dots lead.
 		<div className="flex w-full flex-row-reverse items-end gap-2.5 md:gap-3">

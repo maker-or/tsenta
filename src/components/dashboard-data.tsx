@@ -29,6 +29,8 @@ export type Dashboard = {
 	reload: () => unknown;
 	/** Applications left, after something used one or gave one back. */
 	updateBalance: (balance: number) => void;
+	/** Counts the months again, after something was sent. */
+	refreshMonths: () => void;
 };
 
 export type JobMatch = Loaded<DashboardData["jobs"]>["items"][number];
@@ -89,6 +91,22 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
 		setData((old) => old && { ...old, balance: { ok: true, data: balance } });
 	}, []);
 
+	const loadMonths = useAction(api.dashboard.months);
+	const latestMonths = useRef(0);
+	const refreshMonths = useCallback(() => {
+		const request = ++latestMonths.current;
+		const page = latestRequest.current;
+		loadMonths({ sessionToken: token })
+			.then((months) => {
+				// A newer count, or a newer page, knows better.
+				if (request !== latestMonths.current) return;
+				if (page !== latestRequest.current) return;
+				setData((old) => old && { ...old, months: { ok: true, data: months } });
+			})
+			// The old numbers stay until the next time.
+			.catch(() => {});
+	}, [loadMonths, token]);
+
 	const value = useMemo<Dashboard>(() => {
 		function part<K extends keyof DashboardData>(
 			key: K,
@@ -114,8 +132,9 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
 			firstName: part("firstName"),
 			reload,
 			updateBalance,
+			refreshMonths,
 		};
-	}, [data, error, reload, updateBalance]);
+	}, [data, error, reload, updateBalance, refreshMonths]);
 
 	return (
 		<DashboardContext.Provider value={value}>

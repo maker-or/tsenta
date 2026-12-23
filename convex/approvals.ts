@@ -7,6 +7,10 @@ import { applyPreferences, approvalKind, deadEnd } from "./schema";
 /** Longer than a call to Tsenta can take. After it, a yes left open was cut off. */
 const IN_PROGRESS_MS = 2 * 60 * 1000;
 
+/** Answers to the same question, so only one of them can be on its way. Otherwise a
+ * yes to one resume could arrive after Tsenta wrote another. */
+const RESUME_KINDS = ["resume", "redo", "original"] as const;
+
 /** Record a button press. Refuses a second one while the first is being done. */
 export const give = internalMutation({
 	args: {
@@ -17,23 +21,36 @@ export const give = internalMutation({
 	},
 	handler: async (ctx, { userId, kind, target, seen }) => {
 		const mode = env.TSENTA_MODE;
-		const last = await ctx.db
-			.query("approvals")
-			.withIndex("by_target", (q) =>
-				q
-					.eq("userId", userId)
-					.eq("mode", mode)
-					.eq("kind", kind)
-					.eq("target", target),
-			)
-			.order("desc")
-			.first();
-		if (
-			last &&
-			(last.state === "given" || last.state === "used") &&
-			Date.now() - last._creationTime < IN_PROGRESS_MS
-		) {
-			throw appError("busy", "This is already on its way.");
+		const lastOf = (one: typeof kind) =>
+			ctx.db
+				.query("approvals")
+				.withIndex("by_target", (q) =>
+					q
+						.eq("userId", userId)
+						.eq("mode", mode)
+						.eq("kind", one)
+						.eq("target", target),
+				)
+				.order("desc")
+				.first();
+		const last = await lastOf(kind);
+		const isResume = RESUME_KINDS.some((one) => one === kind);
+		const others = isResume
+			? await Promise.all(
+					RESUME_KINDS.filter((one) => one !== kind).map(lastOf),
+				)
+			: [];
+		for (const approval of [last, ...others]) {
+			if (!approval) continue;
+			const { state, _creationTime } = approval;
+			const underWay =
+				state === "given" ||
+				state === "used" ||
+				// Its answer got lost, but it may still reach Tsenta.
+				(state === "unknown" && approval !== last);
+			if (underWay && Date.now() - _creationTime < IN_PROGRESS_MS) {
+				throw appError("busy", "This is already on its way.");
+			}
 		}
 		// An application is approved or sent once. A job can be started again, after the
 		// last try at it was skipped or failed, and a resume can be redone.

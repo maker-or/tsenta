@@ -659,7 +659,9 @@ export function AgentChat({
 				/>
 			);
 		}
-		if (sections.length === 0 && jobs.length === 0) return null;
+		// A search that found no resume can end without a word: the steps say it.
+		const asksForResume = lacksResume(message) && onAskAgain !== undefined;
+		if (!sections.length && !jobs.length && !asksForResume) return null;
 		return (
 			<Reply
 				message={message}

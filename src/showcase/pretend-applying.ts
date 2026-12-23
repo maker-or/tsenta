@@ -139,14 +139,19 @@ export function pretendApplying({
 			...rows.filter((row) => row.jobId !== jobId),
 		];
 	}
+	const underWay = new Map<string, number>();
 	/** Tsenta works on it for a while, then it is somewhere else. */
 	function work(
 		jobId: string,
 		during: Application["stage"],
 		after: Application["stage"],
 	) {
+		window.clearTimeout(underWay.get(jobId));
 		move(jobId, during);
-		window.setTimeout(() => move(jobId, after), WORK_MS);
+		underWay.set(
+			jobId,
+			window.setTimeout(() => move(jobId, after), WORK_MS),
+		);
 	}
 	async function pressed() {
 		await wait(pressMs);
@@ -230,6 +235,7 @@ export function pretendApplying({
 		},
 		async stop({ applicationId }) {
 			await pressed();
+			window.clearTimeout(underWay.get(jobOf(applicationId)));
 			move(jobOf(applicationId), "skipped");
 			return null;
 		},
