@@ -46,6 +46,9 @@ uses real applications, of which there are only about 200.
   fine. The moment something is interactive or a recognizable component
   (button, field, menu, popup, row with hover), it must be a Fluid component
   from `src/components/ui/`, or a Fluid `lib/`/`hooks/` helper.
+- One exception, chosen by the user: the sign-in code field runs on `input-otp`
+  (https://input-otp.rodz.dev), because Fluid has none. `ui/input-otp.tsx` draws its
+  boxes like Fluid's Input.
 - Icons come through Fluid's icon slots (`useIcons()` from `@/lib/icon-context`,
   set in `FluidProvider`). Do not import icon components directly in feature
   code when a slot exists; use the named slot (e.g. `icons.check`).
@@ -312,9 +315,7 @@ with `bunx convex env set NAME` and declared in `convex/convex.config.ts`.
 ## Agent: eve
 
 The chat agent is an [eve](https://eve.dev) agent in `agent/`, on the AI SDK,
-on `nvidia/nemotron-3.5-lightning-free` through Vercel AI Gateway. That model is
-only for testing the interface: its provider may keep prompts and replies, so
-switch back to `claude-haiku-5-5` before real people use it. `eveTanStack()` in
+on `claude-haiku-5-5`, straight from Anthropic (`eve/models/anthropic`). `eveTanStack()` in
 `vite.config.ts` serves it at `/eve/v1/*` with the app. Read the matching docs
 in `node_modules/eve/docs/` before changing it.
 
@@ -339,7 +340,7 @@ in `node_modules/eve/docs/` before changing it.
   person's own brief (`briefContext`) and tells Mochi what to do, so Mochi starts at once.
 
 Server-only secrets for the agent, in `.env.local` and on Vercel:
-`AI_GATEWAY_API_KEY` (`ANTHROPIC_API_KEY` for Haiku) and `AGENT_SECRET` (the same value as in Convex). Never give
+`ANTHROPIC_API_KEY` and `AGENT_SECRET` (the same value as in Convex). Never give
 them a `VITE_` prefix.
 
 The interface:
