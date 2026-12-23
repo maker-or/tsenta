@@ -4,21 +4,28 @@ import { v } from "convex/values";
 import { mutation, query } from "./_generated/server";
 import { findSession } from "./auth";
 import { appError } from "./lib/errors";
+import { modeOf } from "./store";
 
 const SHOWN = 30;
 const MAX_TITLE = 80;
 const MAX_ID = 200;
 
-/** Newest first. */
+/** Newest first, and only the ones from the mode the person is in. */
 export const list = query({
 	args: { sessionToken: v.string() },
 	handler: async (ctx, { sessionToken }) => {
 		const session = await findSession(ctx, sessionToken);
 		if (!session) return [];
+		const mode = await modeOf(ctx, session.userId);
 		const chats = await ctx.db
 			.query("chats")
 			.withIndex("by_user_used", (q) => q.eq("userId", session.userId))
 			.order("desc")
+			.filter((q) =>
+				mode === "live"
+					? q.eq(q.field("mode"), "live")
+					: q.neq(q.field("mode"), "live"),
+			)
 			.take(SHOWN);
 		return chats.map(({ chatId, title }) => ({ chatId, title }));
 	},
@@ -48,6 +55,7 @@ export const save = mutation({
 			await ctx.db.insert("chats", {
 				userId,
 				chatId,
+				mode: await modeOf(ctx, userId),
 				title: title.replace(/\s+/g, " ").trim().slice(0, MAX_TITLE),
 				sent,
 				usedAt: Date.now(),

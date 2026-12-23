@@ -1,16 +1,19 @@
 // The only file that talks to Tsenta. API reference: https://tsenta.com/agents.md
-// While TSENTA_MODE is "sandbox", tools run on our stand-in (convex/sandbox.ts)
-// and only sign-in reaches Tsenta: it proves who the person is and costs nothing.
+// For a person whose mode is "sandbox", tools run on our stand-in (convex/sandbox.ts).
+// Sign-in always reaches Tsenta: it proves who the person is and costs nothing.
 import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import { type ActionCtx, env } from "../_generated/server";
 import { decryptSecret, encryptSecret } from "./crypto";
+import type { Mode } from "../store";
 import { appError } from "./errors";
 import { asBoolean, asRecord, asString } from "./parse";
 import { SANDBOX_PATH, sandboxToken, TOOLS_PATH } from "./sandbox/access";
 
 const API = "https://api.tsenta.com";
 const TIMEOUT_MS = 25_000;
+// Finding people and checking an email can take most of a minute.
+const LOOKUP_TIMEOUT_MS = 60_000;
 const EXPIRY_MARGIN_MS = 60_000;
 
 /**
@@ -22,6 +25,7 @@ type ReadTool =
 	| "get-application-balance"
 	| "get-application-review"
 	| "get-application-status"
+	| "get-inbox-message"
 	| "get-apply-preferences"
 	| "get-profile-status"
 	| "get-job-details"
@@ -29,6 +33,7 @@ type ReadTool =
 	| "get-matching-profile-summary"
 	| "get-resume-profile"
 	| "list-applications"
+	| "list-inbox-messages"
 	| "list-resume-profiles"
 	| "list-tracked-applications";
 
@@ -38,7 +43,22 @@ export type ProfileTool =
 	| "set-personal-info"
 	| "set-work-authorization";
 
-type AnyTool = ReadTool | ProfileTool | "set-apply-preferences" | ActingTool;
+/**
+ * Helps the person write to someone. Nothing here reaches anybody: Tsenta only
+ * keeps the draft, and the person sends it. The two lookups use up a daily
+ * allowance, so they run only for a company the person asked about.
+ */
+export type NetworkTool =
+	| "find-networking-contacts"
+	| "find-contact-email"
+	| "save-outreach-draft";
+
+type AnyTool =
+	| ReadTool
+	| ProfileTool
+	| NetworkTool
+	| "set-apply-preferences"
+	| ActingTool;
 type ActingTool =
 	| "apply-to-job"
 	| "approve-application"
@@ -50,12 +70,16 @@ type ActingTool =
 const secretContext = (userId: Id<"users">, field: string) =>
 	`${userId}:${field}`;
 
-async function request(url: string, init: RequestInit) {
+async function request(
+	url: string,
+	init: RequestInit,
+	timeoutMs = TIMEOUT_MS,
+) {
 	let response: Response;
 	try {
 		response = await fetch(url, {
 			...init,
-			signal: AbortSignal.timeout(TIMEOUT_MS),
+			signal: AbortSignal.timeout(timeoutMs),
 		});
 	} catch {
 		throw appError(
@@ -73,15 +97,24 @@ async function request(url: string, init: RequestInit) {
 	return { status: response.status, ok: response.ok, body };
 }
 
-const postJson = (url: string, body: unknown, accessToken?: string) =>
-	request(url, {
-		method: "POST",
-		headers: {
-			"Content-Type": "application/json",
-			...(accessToken && { Authorization: `Bearer ${accessToken}` }),
+const postJson = (
+	url: string,
+	body: unknown,
+	accessToken?: string,
+	timeoutMs?: number,
+) =>
+	request(
+		url,
+		{
+			method: "POST",
+			headers: {
+				"Content-Type": "application/json",
+				...(accessToken && { Authorization: `Bearer ${accessToken}` }),
+			},
+			body: JSON.stringify(body),
 		},
-		body: JSON.stringify(body),
-	});
+		timeoutMs,
+	);
 
 function tsentaError(body: Record<string, unknown>, fallback: string) {
 	return appError("tsenta", asString(body.message) ?? fallback);
@@ -147,8 +180,8 @@ export async function encryptCredentials(
 }
 
 /** Where tools run for one user, and how to get and renew the access token. */
-async function connect(ctx: ActionCtx, userId: Id<"users">) {
-	if (env.TSENTA_MODE === "sandbox") {
+async function connect(ctx: ActionCtx, userId: Id<"users">, mode: Mode) {
+	if (mode === "sandbox") {
 		return {
 			toolsUrl: `${env.CONVEX_SITE_URL}${SANDBOX_PATH}${TOOLS_PATH}`,
 			accessToken: await sandboxToken(userId),
@@ -233,11 +266,20 @@ async function liveConnection(ctx: ActionCtx, userId: Id<"users">) {
 
 type Result = Promise<Record<string, unknown>>;
 
-/** Runs the read-only tools as one user. */
+/** Runs the read-only tools as one user, where they are now unless `mode` says. */
 export async function tsentaFor(
 	ctx: ActionCtx,
 	userId: Id<"users">,
+	mode?: Mode,
 ): Promise<(name: ReadTool, input?: Record<string, unknown>) => Result> {
+	return await toolsFor(ctx, userId, mode);
+}
+
+/** Finds people and keeps drafts for the person to send themselves. */
+export async function networkFor(
+	ctx: ActionCtx,
+	userId: Id<"users">,
+): Promise<(name: NetworkTool, input: Record<string, unknown>) => Result> {
 	return await toolsFor(ctx, userId);
 }
 
@@ -276,11 +318,12 @@ export async function runApproved(
 		onAct: () => void;
 	},
 ) {
-	const { userId, kind, target } = await ctx.runMutation(
+	const { userId, mode, kind, target } = await ctx.runMutation(
 		internal.approvals.use,
 		{ id: approvalId },
 	);
-	const callTool = await toolsFor(ctx, userId);
+	// Where they said yes, even if they switch while this runs.
+	const callTool = await toolsFor(ctx, userId, mode);
 	const act = (tool: ActingTool, input: Record<string, unknown>) => {
 		onAct();
 		return callTool(tool, input);
@@ -341,8 +384,12 @@ export async function runApproved(
 }
 
 /** Runs tools as one user, refreshing the hourly access token when needed. */
-async function toolsFor(ctx: ActionCtx, userId: Id<"users">) {
-	const { toolsUrl, refresh, ...connection } = await connect(ctx, userId);
+async function toolsFor(ctx: ActionCtx, userId: Id<"users">, mode?: Mode) {
+	const { toolsUrl, refresh, ...connection } = await connect(
+		ctx,
+		userId,
+		mode ?? (await ctx.runQuery(internal.store.mode, { userId })),
+	);
 	let { accessToken } = connection;
 	// Parallel calls that all get a 401 share one refresh.
 	let retryRefresh: Promise<string> | undefined;
@@ -352,11 +399,12 @@ async function toolsFor(ctx: ActionCtx, userId: Id<"users">) {
 		input: Record<string, unknown> = {},
 	): Result {
 		const url = `${toolsUrl}${name}`;
-		let response = await postJson(url, input, accessToken);
+		const timeout = name.startsWith("find-") ? LOOKUP_TIMEOUT_MS : undefined;
+		let response = await postJson(url, input, accessToken, timeout);
 		if (response.status === 401) {
 			retryRefresh ??= refresh();
 			accessToken = await retryRefresh;
-			response = await postJson(url, input, accessToken);
+			response = await postJson(url, input, accessToken, timeout);
 			if (response.status === 401) {
 				throw appError(
 					"tsenta",

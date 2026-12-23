@@ -13,7 +13,8 @@ import {
 import { randomToken, sha256 } from "./lib/crypto";
 import { appError } from "./lib/errors";
 import { encryptCredentials, startSignup, verifySignup } from "./lib/tsenta";
-import { endSession } from "./store";
+import { tsentaMode } from "./schema";
+import { endSession, modeOf } from "./store";
 
 export async function requireUser(
 	ctx: ActionCtx,
@@ -88,7 +89,19 @@ export const currentUser = query({
 	handler: async (ctx, { sessionToken }) => {
 		const session = await findSession(ctx, sessionToken);
 		const user = session && (await ctx.db.get("users", session.userId));
-		return user ? { email: user.email } : null;
+		return user
+			? { email: user.email, mode: await modeOf(ctx, user._id) }
+			: null;
+	},
+});
+
+/** Moves the person to the real Tsenta or to the stand-in, on all their devices. */
+export const setMode = mutation({
+	args: { sessionToken: v.string(), mode: tsentaMode },
+	handler: async (ctx, { sessionToken, mode }) => {
+		const session = await findSession(ctx, sessionToken);
+		if (!session) throw appError("signed_out", "Sign in to continue.");
+		await ctx.db.patch("users", session.userId, { mode });
 	},
 });
 

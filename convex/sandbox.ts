@@ -1,4 +1,4 @@
-// A stand-in for Tsenta, used while TSENTA_MODE is "sandbox". It answers the same
+// A stand-in for Tsenta, used by everyone whose mode is "sandbox". It answers the same
 // calls with made-up jobs and a made-up person, and never contacts Tsenta or an
 // employer. convex/http.ts serves it; lib/tsenta.ts calls it.
 import { v } from "convex/values";

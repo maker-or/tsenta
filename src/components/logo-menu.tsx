@@ -1,0 +1,74 @@
+import type { Mode } from "@/components/session";
+import { TsentaLogo } from "@/components/tsenta-logo";
+import {
+	DropdownContent,
+	DropdownMenu,
+	DropdownSeparator,
+	DropdownTrigger,
+} from "@/components/ui/dropdown";
+import { MenuItem } from "@/components/ui/menu-item";
+import { useIcons } from "@/lib/icon-context";
+
+/** How far today's brief is. "none" also when it couldn't be made. */
+export type BriefState = "none" | "making" | "ready";
+
+const BRIEF_LABEL: Record<BriefState, string> = {
+	none: "Start brief",
+	making: "Making your brief",
+	ready: "Open brief",
+};
+
+const MODES = [
+	{ value: "live", label: "Live data" },
+	{ value: "sandbox", label: "Dummy data" },
+] as const satisfies readonly { value: Mode; label: string }[];
+
+/** The logo in the sidebar, and what it opens. */
+export function LogoMenu({
+	brief,
+	onBrief,
+	mode,
+	onMode,
+}: {
+	/** Undefined until it is known. */
+	brief: BriefState | undefined;
+	onBrief: () => void;
+	mode: Mode;
+	onMode: (mode: Mode) => void;
+}) {
+	const icons = useIcons();
+	return (
+		<DropdownMenu>
+			<DropdownTrigger
+				aria-label="Tsenta menu"
+				className="-mx-2 cursor-pointer self-start rounded-full px-2 outline-none transition-colors duration-80 hover:bg-hover focus-visible:outline-2 focus-visible:outline-[var(--focus-ring)] active:bg-active data-[popup-open]:bg-active"
+			>
+				<TsentaLogo className="h-11" />
+			</DropdownTrigger>
+			<DropdownContent
+				className="w-60"
+				checkedIndex={1 + MODES.findIndex(({ value }) => value === mode)}
+			>
+				<MenuItem
+					index={0}
+					icon={icons.sun}
+					label={BRIEF_LABEL[brief ?? "ready"]}
+					disabled={brief === undefined || brief === "making"}
+					onSelect={onBrief}
+				/>
+				<DropdownSeparator />
+				{MODES.map(({ value, label }, at) => (
+					<MenuItem
+						key={value}
+						index={at + 1}
+						label={label}
+						checked={value === mode}
+						onSelect={() => {
+							if (value !== mode) onMode(value);
+						}}
+					/>
+				))}
+			</DropdownContent>
+		</DropdownMenu>
+	);
+}

@@ -1,12 +1,12 @@
 import { useEffect, useState } from "react";
 import { useDashboard } from "@/components/dashboard-data";
-import { FIRST_NAME_KEY } from "@/components/session";
+import { FIRST_NAME_KEY, useSession } from "@/components/session";
 
 const NAME_WAIT_MS = 1500;
 
-function rememberedName() {
+function rememberedName(key: string) {
 	try {
-		return window.localStorage.getItem(FIRST_NAME_KEY);
+		return window.localStorage.getItem(key);
 	} catch {
 		return null;
 	}
@@ -18,20 +18,22 @@ function rememberedName() {
  */
 export function useFirstName() {
 	const { firstName } = useDashboard();
+	// The dummy person has another name.
+	const key = FIRST_NAME_KEY[useSession().mode];
 	const loaded = firstName.status === "ready" ? firstName.data : null;
 	const loading = firstName.status === "loading";
 	const [name, setName] = useState<string | null | undefined>(
-		() => rememberedName() ?? undefined,
+		() => rememberedName(key) ?? undefined,
 	);
 
 	useEffect(() => {
 		if (!loaded) return;
 		try {
-			window.localStorage.setItem(FIRST_NAME_KEY, loaded);
+			window.localStorage.setItem(key, loaded);
 		} catch {
 			// Storage can be unavailable (private mode): it loads again next time.
 		}
-	}, [loaded]);
+	}, [loaded, key]);
 
 	useEffect(() => {
 		if (name !== undefined) return;

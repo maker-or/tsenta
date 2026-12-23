@@ -1,6 +1,9 @@
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
+import { briefContent } from "./lib/brief";
 
+/** Where a person's Tsenta calls go: "sandbox" is our stand-in (sandbox.ts), "live"
+ * is the real Tsenta. */
 export const tsentaMode = v.union(v.literal("sandbox"), v.literal("live"));
 
 export const approvalKind = v.union(
@@ -40,8 +43,37 @@ export const sandboxStatus = v.union(
 const fields = v.record(v.string(), v.any());
 
 export default defineSchema({
+	/** When each person's next brief is due: 8 AM where they are. */
+	briefSchedules: defineTable({
+		userId: v.id("users"),
+		zone: v.string(),
+		nextAt: v.number(),
+		// Left on older rows. The person's own mode counts.
+		mode: v.optional(tsentaMode),
+	})
+		.index("by_user", ["userId"])
+		.index("by_next", ["nextAt"]),
+
+	/** One a day for each person. */
+	morningBriefs: defineTable({
+		userId: v.id("users"),
+		day: v.string(),
+		mode: tsentaMode,
+		status: v.union(
+			v.literal("pending"),
+			v.literal("ready"),
+			v.literal("failed"),
+		),
+		/** Goes up when a failed one is made again, so a late reply is ignored. */
+		tries: v.number(),
+		content: v.optional(briefContent),
+	}).index("by_day", ["userId", "day"]),
+
 	users: defineTable({
 		email: v.string(),
+		/** Signing in sets it to live. Missing for who signed in before there was a
+		 * choice: they stay on the stand-in. Read it with modeOf (store.ts). */
+		mode: v.optional(tsentaMode),
 		// Tsenta starts every profile on a guess about work authorization. This says
 		// where the person has answered it themselves. The answer stays in Tsenta.
 		authorizationAnsweredIn: v.optional(tsentaMode),
@@ -91,6 +123,8 @@ export default defineSchema({
 		/** eve's session id. */
 		chatId: v.string(),
 		title: v.string(),
+		/** What it is about only exists there. Missing means sandbox. */
+		mode: v.optional(tsentaMode),
 		sent: v.number(),
 		usedAt: v.number(),
 	})
@@ -123,6 +157,16 @@ export default defineSchema({
 		backgroundCheck: fields,
 		additionalInfo: v.union(v.string(), v.null()),
 		applyPreferences: fields,
+		/** Who they looked up, and how much of the day's allowance that used. */
+		network: v.optional(
+			v.object({
+				day: v.string(),
+				used: v.number(),
+				companies: v.array(v.string()),
+				checked: v.array(v.string()),
+				drafts: v.array(v.string()),
+			}),
+		),
 	}).index("by_user", ["userId"]),
 
 	sandboxApplications: defineTable({

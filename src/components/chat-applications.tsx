@@ -51,7 +51,6 @@ export function useChatApplications({
 	applications,
 	jobs,
 	pressed,
-	lastTurn,
 	messageCount,
 	replying,
 	onApply,
@@ -62,8 +61,6 @@ export function useChatApplications({
 	jobs: Map<string, JobMatch>;
 	/** The message each job's Apply button last sent, by its place in the chat. */
 	pressed: Map<string, number>;
-	/** The place of the person's last message. */
-	lastTurn: number;
 	/** Undefined while the chat is loading. */
 	messageCount: number | undefined;
 	/** Mochi is writing. */
@@ -324,25 +321,6 @@ export function useChatApplications({
 				) : null;
 			});
 		},
-		/** Ones that wait further up, where they are easy to miss. */
-		reminders: waiting
-			.filter(
-				({ job, state: { stage } }) =>
-					!isHeld(job.id, stage) &&
-					(stage !== "details" || job.id === asker) &&
-					turnOf(job.id) < lastTurn,
-			)
-			.map(({ job }) => (
-				<Button
-					key={job.id}
-					variant="secondary"
-					size="compact"
-					className="self-center"
-					onClick={() => goTo(job.id)}
-				>
-					{job.title} needs you
-				</Button>
-			)),
 		panelJob:
 			(!reviewed && selectedMatchId && jobs.get(selectedMatchId)) || null,
 	};

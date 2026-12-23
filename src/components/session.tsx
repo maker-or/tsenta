@@ -21,18 +21,30 @@ import { forgetKept, keepFor } from "@/lib/kept";
 import { api } from "../../convex/_generated/api";
 
 const convexUrl = import.meta.env.VITE_CONVEX_URL as string | undefined;
-if (!convexUrl) {
-	throw new Error("VITE_CONVEX_URL is missing. Run `bunx convex dev` once.");
+const convex = convexUrl ? new ConvexReactClient(convexUrl) : null;
+
+function requireClient() {
+	if (!convex) {
+		throw new Error("VITE_CONVEX_URL is missing. Run `bunx convex dev` once.");
+	}
+	return convex;
 }
-const convex = new ConvexReactClient(convexUrl);
 
 const STORAGE_KEY = "tsenta-session";
 /** The person's first name, kept so a greeting needn't wait for it. */
-export const FIRST_NAME_KEY = "tsenta-first-name";
+export const FIRST_NAME_KEY = {
+	live: "tsenta-first-name-live",
+	sandbox: "tsenta-first-name-dummy",
+};
+
+export type Mode = "live" | "sandbox";
 
 interface Session {
 	token: string;
 	email: string;
+	/** The real Tsenta, or made-up jobs and people. */
+	mode: Mode;
+	setMode: (mode: Mode) => Promise<unknown>;
 	signOut: () => void;
 }
 
@@ -66,7 +78,10 @@ function writeToken(token: string | null) {
 		if (token) window.localStorage.setItem(STORAGE_KEY, token);
 		else {
 			window.localStorage.removeItem(STORAGE_KEY);
-			window.localStorage.removeItem(FIRST_NAME_KEY);
+			window.localStorage.removeItem(FIRST_NAME_KEY.live);
+			window.localStorage.removeItem(FIRST_NAME_KEY.sandbox);
+			// Where it was kept before there were two.
+			window.localStorage.removeItem("tsenta-first-name");
 		}
 	} catch {
 		// Storage can be unavailable (private mode): the session lasts this visit.
@@ -111,6 +126,7 @@ function SessionGate({ children }: { children: ReactNode }) {
 		token ? { sessionToken: token } : "skip",
 	);
 	const endSession = useMutation(api.auth.signOut);
+	const changeMode = useMutation(api.auth.setMode);
 
 	const setToken = useCallback((next: string | null) => {
 		writeToken(next);
@@ -135,12 +151,15 @@ function SessionGate({ children }: { children: ReactNode }) {
 	}, [token, user, setToken]);
 
 	const email = user?.email;
+	const mode = user?.mode;
 	const session = useMemo<Session | null>(
 		() =>
-			token && email
+			token && email && mode
 				? {
 						token,
 						email,
+						mode,
+						setMode: (next) => changeMode({ sessionToken: token, mode: next }),
 						signOut: () => {
 							setEnded(false);
 							void endSession({ sessionToken: token }).catch(() => {});
@@ -148,7 +167,7 @@ function SessionGate({ children }: { children: ReactNode }) {
 						},
 					}
 				: null,
-		[token, email, endSession, setToken],
+		[token, email, mode, endSession, changeMode, setToken],
 	);
 
 	if (token === null) {
@@ -164,9 +183,10 @@ function SessionGate({ children }: { children: ReactNode }) {
 	}
 	if (!session) return <Connecting />;
 	// Before anything on the page reads them.
-	keepFor(session.email);
+	keepFor(`${session.email} ${session.mode}`);
 	return (
-		<SessionContext.Provider value={session}>
+		// Nothing on the page carries over from one mode to the other.
+		<SessionContext.Provider key={session.mode} value={session}>
 			{children}
 		</SessionContext.Provider>
 	);
@@ -174,7 +194,7 @@ function SessionGate({ children }: { children: ReactNode }) {
 
 export function SessionProvider({ children }: { children: ReactNode }) {
 	return (
-		<ConvexProvider client={convex}>
+		<ConvexProvider client={requireClient()}>
 			<SessionGate>{children}</SessionGate>
 		</ConvexProvider>
 	);

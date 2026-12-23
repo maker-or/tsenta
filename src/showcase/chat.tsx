@@ -28,10 +28,6 @@ import { jobs as allJobs, longJob } from "@/showcase/samples";
 
 const NEW = {
 	new: ["Empty", "A new chat, before anyone has said anything."],
-	waiting: [
-		"An application is waiting",
-		"You open a new chat while one of your applications needs you, so Mochi brings it up.",
-	],
 } satisfies Record<string, Named>;
 const WORKING = {
 	thinking: [
@@ -53,6 +49,14 @@ const ANSWERED = {
 	answer: [
 		"Long answer",
 		"A reply with headings, lists, a table and a link, to see how they all look.",
+	],
+	email: [
+		"Referral email",
+		"Mochi found someone who can refer you, and wrote to them. You send it.",
+	],
+	linkedin: [
+		"Referral on LinkedIn",
+		"There is no email for this person, so it is a short LinkedIn note.",
 	],
 	noCredit: [
 		"Our AI credit ran out",
@@ -174,6 +178,51 @@ const FORM: Step[] = [
 	{ ask: QUESTIONS },
 ];
 
+const contact = {
+	contactId: "contact",
+	fullName: "Priya Raman",
+	title: "Senior Frontend Engineer",
+	connectionReason: "You both worked at Harbor Labs",
+};
+/** From the brief's referral button to a note that is ready to send. */
+const referral = (channel: "email" | "linkedin"): Turn[] => [
+	{
+		person:
+			"Find someone at Harborlight Health who could refer me for Frontend Engineer, and write them a note.",
+	},
+	{
+		mochi: [
+			{ use: "find_contacts", output: { contacts: [contact] } },
+			{
+				use: "save_note",
+				output: {
+					contactId: contact.contactId,
+					fullName: contact.fullName,
+					companyName: "Harborlight Health",
+					channel,
+					...(channel === "email"
+						? {
+								to: "priya.raman@example.com",
+								subject: "Frontend Engineer at Harborlight Health",
+								message:
+									"Hi Priya,\n\nWe both worked at Harbor Labs, so I hope you don’t mind me writing. I applied for the Frontend Engineer role at Harborlight Health two weeks ago. If you think I’d be a fit, would you be open to referring me? I’m happy to send my resume.\n\nSam",
+							}
+						: {
+								to: null,
+								subject: null,
+								message:
+									"Hi Priya, we both worked at Harbor Labs. I applied for Frontend Engineer at Harborlight Health and would love your view. Open to connecting?",
+							}),
+					linkedinUrl: "https://www.linkedin.com/in/example",
+				},
+			},
+			{
+				say: "I picked Priya because you both worked at Harbor Labs. Read it over, then send it yourself.",
+			},
+		],
+	},
+];
+
 const search = (jobs: JobMatch[]): Step => ({
 	use: "find_jobs",
 	output: { jobs, hasMore: false, emptyMessage: null },
@@ -198,7 +247,6 @@ function openingOf(
 	];
 	switch (conversation) {
 		case "new":
-		case "waiting":
 			return { turns: [] };
 		case "thinking":
 		case "slow":
@@ -217,6 +265,9 @@ function openingOf(
 			};
 		case "jobs":
 			return { turns: found };
+		case "email":
+		case "linkedin":
+			return { turns: referral(conversation) };
 		case "noJobs":
 			return {
 				turns: [
@@ -361,7 +412,7 @@ export const chat = defineEntry<ChatValues>({
 		longText: false,
 	},
 	// An empty chat has no text yet.
-	longText: ({ state }) => state !== "new" && state !== "waiting",
+	longText: ({ state }) => state !== "new",
 	details({ state, details }) {
 		switch (state) {
 			case "at-details":
@@ -393,11 +444,7 @@ export const chat = defineEntry<ChatValues>({
 		const why = state.startsWith("start-")
 			? (state.slice(6) as "other" | "closed" | "unsupported" | "coins")
 			: null;
-		const stage = why
-			? "problem"
-			: state === "waiting"
-				? "resume"
-				: stageOf(state);
+		const stage = why ? "problem" : stageOf(state);
 		const applying = stage !== null;
 		const conversation: Conversation =
 			why || stageOf(state) ? "applying" : (state as Talking);
@@ -446,11 +493,7 @@ export const chat = defineEntry<ChatValues>({
 					<StartsUnsentContext value={isResult(values.press)}>
 						<div ref={root} className="bg-surface-1">
 							<AgentChat
-								chatId={
-									conversation === "new" || conversation === "waiting"
-										? undefined
-										: "pretend"
-								}
+								chatId={conversation === "new" ? undefined : "pretend"}
 								onChatCreated={() => {}}
 								onNewChat={restart}
 								header={

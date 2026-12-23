@@ -30,11 +30,11 @@ Read `AGENTS.md` first. It is the source of truth for this repo. Short version:
 6. Don't re-add the TanStack devtools overlay — it was removed so the page
    shows only Fluid UI.
 
-7. **The app is not on the real Tsenta.** `TSENTA_MODE=sandbox`: jobs, applications
-   and coins come from our own stand-in, and only sign-in is real. Never switch to
-   `live` or call Tsenta's API yourself unless the user says so for that occasion:
-   real applications reach real employers and are limited. See "Read this first" and
-   "Switching to the real Tsenta" in `AGENTS.md`.
+7. **Whoever signs in is on the real Tsenta** until they pick dummy data in the menu
+   behind the logo. Build and test on dummy data. Never switch someone to live, apply on
+   live data or call Tsenta's API yourself unless the user says so for that occasion:
+   real applications reach real employers and are limited. See "Read this first" in
+   `AGENTS.md`.
 
 Full details, install commands, file map, and workflow: `AGENTS.md`.
 

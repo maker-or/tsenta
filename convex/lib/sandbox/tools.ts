@@ -20,6 +20,16 @@ import {
 	type SandboxJob,
 	tailoredResume,
 } from "./data";
+import {
+	companyNamed,
+	contactById,
+	contactsAt,
+	emailOf,
+	HISTORY,
+	historyRow,
+	mailbox,
+	NETWORK_LIMIT,
+} from "./network";
 
 type Json = Record<string, unknown>;
 type Account = Doc<"sandboxAccounts">;
@@ -532,6 +542,7 @@ export const TOOLS: Record<string, Tool> = {
 			"locations",
 			"autoApplyOnly",
 			"excludeJobIds",
+			"searchScope",
 		];
 		notSimulated(
 			filters,
@@ -572,7 +583,10 @@ export const TOOLS: Record<string, Tool> = {
 				(!autoApplyOnly || job.scenario !== "unsupported") &&
 				searches.some((words) =>
 					words.every((word) =>
-						[job.title, job.companyName, ...job.skillTags]
+						(input.searchScope === "title"
+							? [job.title]
+							: [job.title, job.companyName, ...job.skillTags]
+						)
 							.join(" ")
 							.toLowerCase()
 							.includes(word),
@@ -800,7 +814,6 @@ export const TOOLS: Record<string, Tool> = {
 
 	// A made-up history, plus what the sandbox sent.
 	"list-tracked-applications": async (ctx, account, input) => {
-		notSimulated(input, "status", "query", "minDaysSinceApplied");
 		if (input.countBy !== undefined && input.countBy !== "month") {
 			throw new ToolRefused("The sandbox only counts by month.");
 		}
@@ -834,13 +847,39 @@ export const TOOLS: Record<string, Tool> = {
 			(row) => row.sentAt !== undefined,
 		);
 		for (const row of sent) add(row.sentAt as number, { APPLIED: 1 });
-		return {
-			applications: sent.slice(0, Number(input.limit)).map((row) => ({
+		const history = HISTORY.map((row) => historyRow(row, now));
+		for (const row of history) {
+			// Earlier months already have their made-up counts.
+			if (row.dateApplied.slice(0, 7) === today.toISOString().slice(0, 7)) {
+				add(Date.parse(row.dateApplied), { [row.status]: 1 });
+			}
+		}
+		const latest = now - Number(input.minDaysSinceApplied ?? 0) * DAY_MS;
+		const query = String(input.query ?? "").toLowerCase();
+		const rows = [
+			...sent.map((row) => ({
 				...applicationRow(row),
 				positionTitle: jobFor(row.jobId).title,
 				status: "APPLIED",
 				dateApplied: new Date(row.sentAt as number).toISOString(),
 			})),
+			...history,
+		]
+			.filter((row) => {
+				const time = Date.parse(row.dateApplied);
+				return (
+					time >= from &&
+					time < to &&
+					time <= latest &&
+					(!input.status || row.status === input.status) &&
+					`${row.companyName} ${row.positionTitle}`.toLowerCase().includes(query)
+				);
+			})
+			.sort((a, b) => b.dateApplied.localeCompare(a.dateApplied));
+		if ((input.order ?? input.sort) === "oldest") rows.reverse();
+		const [page, limit] = [Number(input.page), Number(input.limit)];
+		return {
+			applications: rows.slice((page - 1) * limit, page * limit),
 			...(input.countBy && {
 				countsBy: [...months]
 					.sort()
@@ -1053,4 +1092,215 @@ export const TOOLS: Record<string, Tool> = {
 			}),
 		};
 	},
+
+	// ─── Inbox and networking ─────────────────────────────────────────────────
+
+	"list-inbox-messages": (_ctx, _account, input) => {
+		notSimulated(input, "countBy", "startDate", "endDate", "from");
+		const query = String(input.query ?? "").toLowerCase();
+		const since = input.sinceDays
+			? Date.now() - Number(input.sinceDays) * DAY_MS
+			: 0;
+		const rows = mailbox(Date.now()).filter(
+			(message) =>
+				(!input.category || message.category === input.category) &&
+				(!input.unreadOnly || !message.read) &&
+				Date.parse(message.receivedAt) >= since &&
+				[message.from, message.fromName, message.subject, message.body].some(
+					(text) => text.toLowerCase().includes(query),
+				),
+		);
+		const [page, limit] = [Number(input.page), Number(input.limit)];
+		return {
+			coverage: { complete: rows.length <= page * limit, total: rows.length },
+			messages: rows
+				.slice((page - 1) * limit, page * limit)
+				.map(({ body: _, ...row }) => row),
+			pagination: { page, limit, total: rows.length },
+		};
+	},
+
+	"get-inbox-message": (_ctx, _account, { messageId, bodyMaxChars }) => {
+		const message = mailbox(Date.now()).find(({ id }) => id === messageId);
+		if (!message) throw new ToolRefused("Message not found");
+		return { ...message, body: message.body.slice(0, Number(bodyMaxChars)) };
+	},
+
+	"find-networking-contacts": async (ctx, account, input) => {
+		if ((input.applicationId === undefined) === (input.company === undefined)) {
+			throw new ToolRefused("Pass exactly one of applicationId or company.");
+		}
+		let jobTitle: string | undefined;
+		let companyName: string | undefined;
+		if (input.applicationId !== undefined) {
+			const application = await applicationFor(ctx, account, input);
+			if (application.status !== "COMPLETED") {
+				throw new ToolRefused("That application hasn’t been sent.");
+			}
+			const job = jobFor(application.jobId);
+			jobTitle = job.title;
+			companyName = job.companyName;
+		} else companyName = companyNamed(String(input.company));
+		const network = networkOf(account);
+		if (!companyName) {
+			return {
+				outcome: "company_not_found",
+				message: "Try the company’s website domain.",
+				company: { name: input.company, domain: null },
+				recommendedContact: null,
+				contacts: [],
+				usage: usageOf(network),
+			};
+		}
+		const isNew = !network.companies.includes(companyName);
+		if (isNew && network.used >= NETWORK_LIMIT) {
+			return {
+				outcome: "daily_limit",
+				message: "Today’s networking lookups are used up. They come back tomorrow.",
+				company: { name: companyName, domain: null },
+				recommendedContact: null,
+				contacts: [],
+				usage: usageOf(network),
+			};
+		}
+		if (isNew) {
+			network.used++;
+			network.companies.push(companyName);
+			await ctx.db.patch("sandboxAccounts", account._id, { network });
+		}
+		const contacts = contactsAt(companyName).map((contact) =>
+			contactRow(contact, network),
+		);
+		return {
+			outcome: isNew ? "found" : "already_found",
+			message: "Write to the recommended contact.",
+			company: { name: companyName, domain: null },
+			...(jobTitle && { jobTitle, applicationId: input.applicationId }),
+			recommendedContact: {
+				...contacts[0],
+				reason: "They know you from an earlier job.",
+			},
+			contacts,
+			usage: usageOf(network),
+		};
+	},
+
+	"find-contact-email": async (ctx, account, { contactId }) => {
+		const { contact, network } = knownContact(account, String(contactId));
+		const email = emailOf(contact);
+		const known = network.checked.includes(contact.contactId);
+		if (!known && network.used >= NETWORK_LIMIT) {
+			return {
+				outcome: "daily_limit",
+				message: "Today’s networking lookups are used up. They come back tomorrow.",
+				contact: contactRow(contact, network),
+				usage: usageOf(network),
+			};
+		}
+		if (!known) {
+			network.used++;
+			network.checked.push(contact.contactId);
+			await ctx.db.patch("sandboxAccounts", account._id, { network });
+		}
+		return {
+			outcome: email ? (known ? "already_verified" : "verified") : "unavailable",
+			message: email
+				? "Write the email and save it."
+				: "No verified email. Send a LinkedIn note instead.",
+			contact: contactRow(contact, network),
+			usage: usageOf(network),
+		};
+	},
+
+	"save-outreach-draft": async (ctx, account, input) => {
+		const { contact, network } = knownContact(account, String(input.contactId));
+		const channel = input.channel as "email" | "linkedin";
+		let message = String(input.message).trim();
+		if (channel === "email" && !input.subject) {
+			throw new ToolRefused("An email needs a subject.");
+		}
+		if (channel === "linkedin") {
+			const first = contact.fullName.split(" ")[0];
+			if (!message.startsWith(`Hi ${first},`)) {
+				throw new ToolRefused(`Start the note with "Hi ${first},".`);
+			}
+			if (!LINKEDIN_CLOSES.some((close) => message.endsWith(close))) {
+				message += ` ${LINKEDIN_CLOSES[0]}`;
+			}
+			if (message.length > 160) {
+				throw new ToolRefused(
+					`The note is ${message.length} characters with its close. Keep it to 160.`,
+				);
+			}
+		}
+		const draft = `${contact.contactId}:${channel}`;
+		if (!network.drafts.includes(draft)) {
+			network.drafts.push(draft);
+			await ctx.db.patch("sandboxAccounts", account._id, { network });
+		}
+		return {
+			contactId: contact.contactId,
+			fullName: contact.fullName,
+			companyName: contact.companyName,
+			channel,
+			to: contactRow(contact, network).email,
+			subject: channel === "email" ? input.subject : null,
+			message,
+			replaced: false,
+			linkedinUrl: contact.linkedinUrl,
+		};
+	},
 };
+
+const LINKEDIN_CLOSES = [
+	"Thought it'd be great to connect.",
+	"Open to connecting?",
+	"Could we connect?",
+	"Worth connecting?",
+	"Hope we can connect.",
+	"Would you be open to a quick chat?",
+];
+
+/** What they have looked up. The allowance starts over each day. */
+function networkOf(account: Account) {
+	const day = new Date().toISOString().slice(0, 10);
+	const saved = account.network;
+	return {
+		day,
+		used: saved?.day === day ? saved.used : 0,
+		companies: [...(saved?.companies ?? [])],
+		checked: [...(saved?.checked ?? [])],
+		drafts: [...(saved?.drafts ?? [])],
+	};
+}
+type Network = ReturnType<typeof networkOf>;
+
+const usageOf = ({ used }: Network) => ({
+	used,
+	limit: NETWORK_LIMIT,
+	remaining: Math.max(0, NETWORK_LIMIT - used),
+});
+
+function contactRow(
+	person: ReturnType<typeof contactsAt>[number],
+	network: Network,
+) {
+	const { canEmail: _, ...contact } = person;
+	const checked = network.checked.includes(contact.contactId);
+	const email = checked ? emailOf(person) : null;
+	return {
+		...contact,
+		email,
+		emailStatus: email ? "verified" : checked ? "unavailable" : "not_checked",
+		hasDraft: network.drafts.some((key) => key.startsWith(contact.contactId)),
+	};
+}
+
+function knownContact(account: Account, contactId: string) {
+	const contact = contactById(contactId);
+	const network = networkOf(account);
+	if (!contact || !network.companies.includes(contact.companyName)) {
+		throw new ToolRefused("Contact not found");
+	}
+	return { contact, network };
+}

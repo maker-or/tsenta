@@ -1,8 +1,9 @@
 // The record of what each person said yes to. See `approvals` in schema.ts.
 import { v } from "convex/values";
-import { env, internalMutation, internalQuery } from "./_generated/server";
+import { internalMutation, internalQuery } from "./_generated/server";
 import { appError } from "./lib/errors";
 import { applyPreferences, approvalKind, deadEnd } from "./schema";
+import { modeOf } from "./store";
 
 /** Longer than a call to Tsenta can take. After it, a yes left open was cut off. */
 const IN_PROGRESS_MS = 2 * 60 * 1000;
@@ -20,7 +21,7 @@ export const give = internalMutation({
 		seen: v.optional(v.string()),
 	},
 	handler: async (ctx, { userId, kind, target, seen }) => {
-		const mode = env.TSENTA_MODE;
+		const mode = await modeOf(ctx, userId);
 		const lastOf = (one: typeof kind) =>
 			ctx.db
 				.query("approvals")
@@ -73,12 +74,15 @@ export const use = internalMutation({
 	args: { id: v.id("approvals") },
 	handler: async (ctx, { id }) => {
 		const approval = await ctx.db.get("approvals", id);
-		if (approval?.state !== "given" || approval.mode !== env.TSENTA_MODE) {
+		if (
+			approval?.state !== "given" ||
+			approval.mode !== (await modeOf(ctx, approval.userId))
+		) {
 			throw new Error("There is no unused approval for this.");
 		}
 		await ctx.db.patch("approvals", id, { state: "used" });
-		const { userId, kind, target } = approval;
-		return { userId, kind, target };
+		const { userId, mode, kind, target } = approval;
+		return { userId, mode, kind, target };
 	},
 });
 
@@ -110,11 +114,10 @@ export const settle = internalMutation({
 export const known = internalQuery({
 	args: { userId: v.id("users") },
 	handler: async (ctx, { userId }) => {
+		const mode = await modeOf(ctx, userId);
 		const approvals = await ctx.db
 			.query("approvals")
-			.withIndex("by_user", (q) =>
-				q.eq("userId", userId).eq("mode", env.TSENTA_MODE),
-			)
+			.withIndex("by_user", (q) => q.eq("userId", userId).eq("mode", mode))
 			.order("desc")
 			.take(500);
 		// Only the last press on a job counts.
@@ -160,14 +163,14 @@ export const authorizationAnswered = internalQuery({
 	args: { userId: v.id("users") },
 	handler: async (ctx, { userId }) =>
 		(await ctx.db.get("users", userId))?.authorizationAnsweredIn ===
-		env.TSENTA_MODE,
+		(await modeOf(ctx, userId)),
 });
 
 export const setAuthorizationAnswered = internalMutation({
 	args: { userId: v.id("users") },
 	handler: async (ctx, { userId }) => {
 		await ctx.db.patch("users", userId, {
-			authorizationAnsweredIn: env.TSENTA_MODE,
+			authorizationAnsweredIn: await modeOf(ctx, userId),
 		});
 	},
 });

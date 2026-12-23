@@ -36,6 +36,7 @@ one of those in another place, and need no new design.
 | We changed one of their Tsenta settings | A line above the first resume. We don't change it back |
 | A salary | LPA when the employer says CTC, otherwise the amount with its currency |
 | A status | Plain text. Only things to do are buttons |
+| An application needs them | The top lines on the home page say how many, and lead to Your applications. The chat never calls it out |
 
 ## To try
 

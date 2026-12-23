@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as AppRouteImport } from './routes/_app'
 import { Route as ComponentsRouteImport } from './routes/components'
+import { Route as MorningBriefRouteImport } from './routes/morning-brief'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
 import { Route as AppAgentRouteImport } from './routes/_app/agent'
 
@@ -21,6 +22,11 @@ const AppRoute = AppRouteImport.update({
 const ComponentsRoute = ComponentsRouteImport.update({
   id: '/components',
   path: '/components',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const MorningBriefRoute = MorningBriefRouteImport.update({
+  id: '/morning-brief',
+  path: '/morning-brief',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AppIndexRoute = AppIndexRouteImport.update({
@@ -37,10 +43,12 @@ const AppAgentRoute = AppAgentRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
   '/components': typeof ComponentsRoute
+  '/morning-brief': typeof MorningBriefRoute
   '/agent': typeof AppAgentRoute
 }
 export interface FileRoutesByTo {
   '/components': typeof ComponentsRoute
+  '/morning-brief': typeof MorningBriefRoute
   '/agent': typeof AppAgentRoute
   '/': typeof AppIndexRoute
 }
@@ -48,20 +56,28 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/_app': typeof AppRouteWithChildren
   '/components': typeof ComponentsRoute
+  '/morning-brief': typeof MorningBriefRoute
   '/_app/agent': typeof AppAgentRoute
   '/_app/': typeof AppIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/components' | '/agent'
+  fullPaths: '/' | '/components' | '/morning-brief' | '/agent'
   fileRoutesByTo: FileRoutesByTo
-  to: '/components' | '/agent' | '/'
-  id: '__root__' | '/_app' | '/components' | '/_app/agent' | '/_app/'
+  to: '/components' | '/morning-brief' | '/agent' | '/'
+  id:
+    | '__root__'
+    | '/_app'
+    | '/components'
+    | '/morning-brief'
+    | '/_app/agent'
+    | '/_app/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   AppRoute: typeof AppRouteWithChildren
   ComponentsRoute: typeof ComponentsRoute
+  MorningBriefRoute: typeof MorningBriefRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -78,6 +94,13 @@ declare module '@tanstack/react-router' {
       path: '/components'
       fullPath: '/components'
       preLoaderRoute: typeof ComponentsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/morning-brief': {
+      id: '/morning-brief'
+      path: '/morning-brief'
+      fullPath: '/morning-brief'
+      preLoaderRoute: typeof MorningBriefRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_app/': {
@@ -112,6 +135,7 @@ const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)
 const rootRouteChildren: RootRouteChildren = {
   AppRoute: AppRouteWithChildren,
   ComponentsRoute: ComponentsRoute,
+  MorningBriefRoute: MorningBriefRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

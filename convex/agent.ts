@@ -1,6 +1,8 @@
 // What the chat agent (agent/) may do for a user. The agent server proves itself
-// with AGENT_SECRET, so Tsenta tokens stay in Convex. Everything here only reads.
+// with AGENT_SECRET, so Tsenta tokens stay in Convex. Nothing here applies, sends or
+// reaches anyone: it reads, looks people up, and keeps drafts the person sends.
 import { v } from "convex/values";
+import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { type ActionCtx, action, env } from "./_generated/server";
 import {
@@ -9,8 +11,10 @@ import {
 	isLive,
 	readApplications,
 } from "./applications";
+import { waitingRows } from "./briefAgent";
 import { requireUser } from "./auth";
 import { sha256 } from "./lib/crypto";
+import { type BriefContent, briefPart } from "./lib/brief";
 import { appError } from "./lib/errors";
 import {
 	couldSearch,
@@ -21,8 +25,16 @@ import {
 	plainText,
 	unexpected,
 } from "./lib/jobs";
-import { asLabel, asNumber, asRecord, asRecords, asString } from "./lib/parse";
-import { tsentaFor } from "./lib/tsenta";
+import { hasAnswer, parseMail, parseMailList } from "./lib/mail";
+import {
+	asLabel,
+	asNumber,
+	asRecord,
+	asRecords,
+	asString,
+	asWebUrl,
+} from "./lib/parse";
+import { networkFor, tsentaFor } from "./lib/tsenta";
 
 const MAX_DESCRIPTION = 12_000;
 type CallTool = Awaited<ReturnType<typeof tsentaFor>>;
@@ -297,5 +309,255 @@ export const listApplications = action({
 				newest: [...extra, ...notSent.newest].slice(0, limit),
 			},
 		};
+	},
+});
+
+// ─── Mail ───────────────────────────────────────────────────────────────────
+
+export const listMail = action({
+	args: { ...caller, query: v.optional(v.string()), sinceDays: v.number() },
+	handler: async (ctx, { query, sinceDays, ...args }) => {
+		const callTool = await tsentaForAgent(ctx, args);
+		const result = await callTool("list-inbox-messages", {
+			...(query && { query }),
+			sinceDays,
+			limit: 20,
+		});
+		return {
+			messages: parseMailList(result),
+			note: "Only mail sent to their Tsenta inbox is here. An employer may also have written to their own email.",
+		};
+	},
+});
+
+export const readMail = action({
+	args: { ...caller, messageId: v.string() },
+	handler: async (ctx, { messageId, ...args }) => {
+		const callTool = await tsentaForAgent(ctx, args);
+		const raw = await callTool("get-inbox-message", { messageId });
+		const mail = parseMail(raw);
+		if (!mail) throw appError("refused", "That message can’t be read here.");
+		return { ...mail, body: plainText(asString(raw.body) ?? "") };
+	},
+});
+
+/** Sent a while ago, with no answer in their Tsenta inbox. */
+export const quietApplications = action({
+	args: caller,
+	handler: async (ctx, args) => {
+		const callTool = await tsentaForAgent(ctx, args);
+		const waiting = await waitingRows(callTool);
+		const rows = await Promise.all(
+			waiting.map(async (row) => {
+				const company = asString(row.companyName);
+				if (!company) return null;
+				const mail = parseMailList(
+					await callTool("list-inbox-messages", {
+						query: company.slice(0, 120),
+						limit: 20,
+					}),
+				);
+				return hasAnswer(mail, company)
+					? null
+					: {
+							company,
+							role: asString(row.positionTitle),
+							applicationId: asString(row.applicationId),
+							dateApplied: asString(row.dateApplied),
+						};
+			}),
+		);
+		return { applications: rows.filter((row) => row !== null) };
+	},
+});
+
+// ─── Networking ─────────────────────────────────────────────────────────────
+
+/** Only a real LinkedIn profile gets a button that says so. */
+function linkedinUrl(value: unknown) {
+	const url = asWebUrl(value);
+	if (!url) return null;
+	const { hostname } = new URL(url);
+	return hostname === "linkedin.com" || hostname.endsWith(".linkedin.com")
+		? url
+		: null;
+}
+
+function parseContact(raw: Record<string, unknown> | null) {
+	const contactId = asString(raw?.contactId);
+	const fullName = asString(raw?.fullName);
+	if (!raw || !contactId || !fullName) return null;
+	return {
+		contactId,
+		fullName,
+		title: asString(raw.title),
+		kind: asLabel(raw.kind),
+		/** How they know each other. Often there is nothing. */
+		connectionReason: asString(raw.connectionReason),
+		/** Why Tsenta picked them. Only on the recommended one. */
+		reason: asString(raw.reason),
+		linkedinUrl: linkedinUrl(raw.linkedinUrl),
+		emailStatus: asString(raw.emailStatus),
+		email: asString(raw.email),
+	};
+}
+
+const usageOf = (raw: unknown) => {
+	const remaining = asNumber(asRecord(raw)?.remaining);
+	return { lookupsLeftToday: remaining };
+};
+
+export const findContacts = action({
+	args: {
+		...caller,
+		company: v.optional(v.string()),
+		applicationId: v.optional(v.string()),
+	},
+	handler: async (ctx, { secret, userId, company, applicationId }) => {
+		await requireAgent(secret);
+		const callTool = await networkFor(ctx, userId);
+		const result = await callTool(
+			"find-networking-contacts",
+			applicationId ? { applicationId } : { company },
+		);
+		return {
+			outcome: asString(result.outcome),
+			message: asString(result.message),
+			company: asString(asRecord(result.company)?.name) ?? company ?? null,
+			jobTitle: asString(result.jobTitle),
+			recommended: parseContact(asRecord(result.recommendedContact)),
+			contacts: asRecords(result.contacts)
+				.map(parseContact)
+				.filter((contact) => contact !== null)
+				.slice(0, 8),
+			...usageOf(result.usage),
+		};
+	},
+});
+
+export const findContactEmail = action({
+	args: { ...caller, contactId: v.string() },
+	handler: async (ctx, { secret, userId, contactId }) => {
+		await requireAgent(secret);
+		const callTool = await networkFor(ctx, userId);
+		const result = await callTool("find-contact-email", { contactId });
+		return {
+			outcome: asString(result.outcome),
+			message: asString(result.message),
+			contact: parseContact(asRecord(result.contact)),
+			...usageOf(result.usage),
+		};
+	},
+});
+
+/** Keeps the note on Tsenta and puts it in the chat. The person sends it. */
+export const saveNote = action({
+	args: {
+		...caller,
+		contactId: v.string(),
+		channel: v.union(v.literal("email"), v.literal("linkedin")),
+		subject: v.optional(v.string()),
+		message: v.string(),
+	},
+	handler: async (ctx, { secret, userId, ...note }) => {
+		await requireAgent(secret);
+		const callTool = await networkFor(ctx, userId);
+		const result = await callTool("save-outreach-draft", note);
+		const message = asString(result.message);
+		const fullName = asString(result.fullName);
+		if (!message || !fullName) throw unexpected("save-outreach-draft", result);
+		return {
+			status: "Saved as a draft and shown to them. Nothing was sent.",
+			contactId: note.contactId,
+			fullName,
+			companyName: asString(result.companyName),
+			channel: note.channel,
+			to: asString(result.to),
+			subject: asString(result.subject),
+			/** Tsenta may have changed it, so this is the text to go by. */
+			message,
+			replacedReason: asString(result.replacedReason),
+			linkedinUrl: linkedinUrl(result.linkedinUrl),
+		};
+	},
+});
+
+/** The first name on their resume, to sign a note with. */
+export const getFirstName = action({
+	args: caller,
+	handler: async (ctx, args) => {
+		const callTool = await tsentaForAgent(ctx, args);
+		const profiles = asRecords(
+			(await callTool("list-resume-profiles")).items,
+		);
+		const resumeProfileId = asString(
+			(profiles.find((profile) => profile.isDefault === true) ?? profiles.at(0))
+				?.id,
+		);
+		if (!resumeProfileId) return null;
+		const profile = await callTool("get-resume-profile", { resumeProfileId });
+		const person = asRecord(asRecord(profile.data)?.personalInformation);
+		return asString(person?.firstName);
+	},
+});
+
+// ─── The morning brief ──────────────────────────────────────────────────────
+
+/** What a button in the brief is about, in words for Mochi. */
+function aboutBrief(
+	brief: BriefContent,
+	part: "prepare" | "search" | "quiet" | "reading",
+	index: number,
+) {
+	if (part === "prepare") {
+		const item = brief.prepare.at(index);
+		if (!item) return null;
+		const mail = `The mail it is about: read_mail with messageId ${JSON.stringify(item.messageId)}. Read it first.`;
+		switch (item.kind) {
+			case "interview":
+				return `${mail} Then check their profile. Tell them in one or two sentences what this interview will be about, then ask your first practice question. Ask one at a time, and give short, honest feedback on each answer.`;
+			case "assessment":
+				return `${mail} Then check their profile. Tell them what is asked and by when, and give them a short plan for it. Don't do the assessment for them.`;
+			case "offer":
+				return `${mail} Say what the offer contains and what it leaves out, then ask what matters most to them.`;
+			case "reminder":
+				return `${mail} Say what is due and by when, and help them get it done. If it needs something only they can do, tell them the first step.`;
+			case "reply":
+				return `${mail} Say what is asked, and write a reply they can copy. You can't send it. If it needs something only they know, such as a time, ask for that first.`;
+		}
+	}
+	if (part === "search") {
+		if (!brief.search) return null;
+		return `Search with find_jobs for ${JSON.stringify(brief.search.focus)}, posted in the past 7 days. Check their profile too, and say which one to look at first and why.`;
+	}
+	if (part === "quiet") {
+		const item = brief.quiet.at(index);
+		if (!item) return null;
+		const where = item.applicationId
+			? `applicationId ${JSON.stringify(item.applicationId)}`
+			: `company ${JSON.stringify(item.company)}`;
+		return `They applied to ${JSON.stringify(item.role)} at ${JSON.stringify(item.company)} ${item.days} days before that brief. First look with list_mail for ${JSON.stringify(item.company)}: if the employer has answered since, tell them that instead. Otherwise call find_contacts with ${where}, and go on until you have saved a note with save_note.`;
+	}
+	return null;
+}
+
+/** Null when it isn't their brief, or the button is not in it. */
+export const briefContext = action({
+	args: {
+		...caller,
+		briefId: v.string(),
+		part: briefPart,
+		index: v.number(),
+	},
+	handler: async (
+		ctx,
+		{ secret, userId, briefId, part, index },
+	): Promise<string | null> => {
+		await requireAgent(secret);
+		const brief: BriefContent | null = await ctx.runQuery(
+			internal.briefs.contentFor,
+			{ userId, id: briefId },
+		);
+		return brief && aboutBrief(brief, part, index);
 	},
 });

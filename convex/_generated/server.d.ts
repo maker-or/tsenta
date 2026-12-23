@@ -31,8 +31,8 @@ type Env = {
   readonly CONVEX_CLOUD_URL: string;
   readonly CONVEX_SITE_URL: string;
   readonly AGENT_SECRET: string;
+  readonly ANTHROPIC_API_KEY: string | undefined;
   readonly TOKEN_ENCRYPTION_KEY: string;
-  readonly TSENTA_MODE: "sandbox" | "live";
 };
 
 /**
