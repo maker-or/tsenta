@@ -1214,3 +1214,17 @@
     animation: none;
   }
 }
+
+/* The caret in an empty box of the sign-in code (ui/input-otp.tsx). */
+@media (prefers-reduced-motion: no-preference) {
+	.otp-caret {
+		animation: otp-caret 1.2s ease-out infinite;
+	}
+}
+
+@keyframes otp-caret {
+	20%,
+	50% {
+		opacity: 0;
+	}
+}

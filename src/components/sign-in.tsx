@@ -6,6 +6,7 @@ import { TsentaLogo } from "@/components/tsenta-logo";
 import { Button } from "@/components/ui/button";
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { InputOTP } from "@/components/ui/input-otp";
 import { fontWeights } from "@/lib/font-weight";
 import { typeClass, useSizeContext } from "@/lib/size-context";
 import { cn } from "@/lib/utils";
@@ -33,14 +34,13 @@ export function SignIn({
 	const [pending, setPending] = useState(false);
 	const [error, setError] = useState<string | null>(null);
 
-	async function submit(event: FormEvent) {
-		event.preventDefault();
+	async function submit(typed = code) {
 		if (pending) return;
 		setError(null);
 		setPending(true);
 		try {
 			if (sent) {
-				onSignedIn(await verifyCode({ signupId: sent.signupId, code }));
+				onSignedIn(await verifyCode({ signupId: sent.signupId, code: typed }));
 			} else {
 				setSent(await sendCode({ email }));
 			}
@@ -78,23 +78,29 @@ export function SignIn({
 							: "We’ll email you a code. If you’re new, this creates your Tsenta account."}
 				</p>
 
-				<form className="mt-6 flex flex-col gap-4" onSubmit={submit} noValidate>
+				<form
+					className="mt-6 flex flex-col gap-4"
+					onSubmit={(event: FormEvent) => {
+						event.preventDefault();
+						submit();
+					}}
+					noValidate
+				>
 					<Field key={sent ? "code" : "email"} data-invalid={!!error}>
 						<FieldLabel htmlFor={inputId}>{sent ? "Code" : "Email"}</FieldLabel>
 						{sent ? (
-							<Input
+							<InputOTP
 								id={inputId}
 								autoFocus
-								inputMode="numeric"
-								autoComplete="one-time-code"
-								maxLength={7}
-								className="max-md:text-base"
 								aria-invalid={!!error}
+								readOnly={pending}
 								value={code}
-								onChange={(event) => {
-									setCode(event.target.value);
+								onChange={(value) => {
+									setCode(value);
 									setError(null);
 								}}
+								// The last digit signs them in; the button is for trying again.
+								onComplete={submit}
 							/>
 						) : (
 							<Input
@@ -116,9 +122,7 @@ export function SignIn({
 						type="submit"
 						variant="primary"
 						loading={pending}
-						disabled={
-							sent ? code.replace(/\D/g, "").length !== 6 : !email.trim()
-						}
+						disabled={sent ? code.length !== 6 : !email.trim()}
 					>
 						{sent ? "Sign in" : "Send code"}
 					</Button>

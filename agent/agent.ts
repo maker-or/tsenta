@@ -1,10 +1,9 @@
 import { defineAgent } from "eve";
+import { anthropic } from "eve/models/anthropic";
 
 export default defineAgent({
-	// Free model on Vercel AI Gateway, for testing the interface only: its
-	// provider may keep prompts and replies. Before real people use this, go back
-	// to anthropic("claude-haiku-5-5") from "eve/models/anthropic".
-	model: "nvidia/nemotron-3.5-lightning-free",
+	// Straight to Anthropic, with ANTHROPIC_API_KEY.
+	model: anthropic("claude-haiku-5-5"),
 	// No shell, files or web: the agent only has the tools in agent/tools/.
 	defaultTools: false,
 	// A long chat is summarized and goes on, instead of filling up. Haiku can hold
