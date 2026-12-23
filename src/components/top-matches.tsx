@@ -1,9 +1,16 @@
 import { motion, useReducedMotion } from "motion/react";
-import { type ComponentProps, type MouseEvent, useState } from "react";
-import { ApplicationButton } from "@/components/application-timeline";
+import {
+	type ComponentProps,
+	type MouseEvent,
+	useEffect,
+	useState,
+} from "react";
+import { AddResume } from "@/components/add-on-tsenta";
+import { useAskAgent } from "@/components/agent-prompt";
+import { ApplicationAction } from "@/components/application-timeline";
 import { useDashboard, useJobs } from "@/components/dashboard-data";
 import { jobSubtitle, MatchLogo } from "@/components/job-detail-panel";
-import { LoadError } from "@/components/load-error";
+import { MochiScene } from "@/components/mochi-scene";
 import { Button } from "@/components/ui/button";
 import {
 	Card,
@@ -21,6 +28,9 @@ import { spring } from "@/lib/springs";
 import { cn } from "@/lib/utils";
 
 const dashboardLimit = 3;
+/** How long a job says "Applying" before it moves to Your applications. */
+const LEAVE_MS = 1_500;
+const MORE_JOBS = "Find me more jobs, beyond my top matches";
 type RowChange = "enter" | "exit";
 
 // CardGroup injects the hover index into its direct children. Forward it to Card.
@@ -89,7 +99,36 @@ export function TopMatches({
 		applyAll,
 		pass,
 		passed,
+		rows: applied,
 	} = applications;
+	const askAgent = useAskAgent();
+	const [resumeAsked, setResumeAsked] = useState(false);
+	// Once it has an application it is under Your applications.
+	const [left, setLeft] = useState<string[]>([]);
+	const leaving = jobs
+		.filter(({ id }) => {
+			const { application, stage } = stateOf(id);
+			return (
+				application &&
+				!["starting", "failed", "skipped"].includes(stage) &&
+				!left.includes(id)
+			);
+		})
+		.map(({ id }) => id)
+		.join(" ");
+	useEffect(() => {
+		if (!leaving) return;
+		const ids = leaving.split(" ");
+		const timer = window.setTimeout(() => {
+			setChanges((all) => ({
+				...all,
+				...Object.fromEntries(ids.map((id) => [id, "exit" as const])),
+			}));
+			setLeft((all) => [...all, ...ids]);
+		}, LEAVE_MS);
+		return () => window.clearTimeout(timer);
+	}, [leaving]);
+	const isGone = (id: string) => passed.includes(id) || left.includes(id);
 	const [end, setEnd] = useState(dashboardLimit);
 	const [changes, setChanges] = useState<Record<string, RowChange>>({});
 	function settle(id: string, change: RowChange) {
@@ -100,11 +139,11 @@ export function TopMatches({
 			return next;
 		});
 	}
-	const remaining = jobs.filter((job) => !passed.includes(job.id));
+	const remaining = jobs.filter((job) => !isGone(job.id));
 	const candidates = browsing ? jobs : jobs.slice(0, end);
-	const matches = candidates.filter((job) => !passed.includes(job.id));
+	const matches = candidates.filter((job) => !isGone(job.id));
 	const nextIndex = jobs.findIndex(
-		(job, index) => index >= end && !passed.includes(job.id),
+		(job, index) => index >= end && !isGone(job.id),
 	);
 	function showMore(event: MouseEvent<HTMLButtonElement>) {
 		if (matches.length < dashboardLimit && nextIndex !== -1) {
@@ -115,9 +154,11 @@ export function TopMatches({
 	}
 	// Passed jobs stop participating in Apply all immediately, even during their exit.
 	const rows = candidates.filter(
-		(job) => !passed.includes(job.id) || changes[job.id] === "exit",
+		(job) => !isGone(job.id) || changes[job.id] === "exit",
 	);
-	const available = matches.filter((job) => canApply(stateOf(job.id).stage));
+	const available = applied
+		? matches.filter((job) => canApply(stateOf(job.id).stage))
+		: [];
 
 	return (
 		<section
@@ -132,14 +173,14 @@ export function TopMatches({
 				>
 					{browsing ? "Browse jobs" : "Top Matches"}
 				</h2>
-				{!browsing && (
+				{/* One job has its own button. */}
+				{!browsing && available.length > 1 && (
 					<Button
 						variant="primary"
 						size="default"
-						disabled={!available.length}
 						onClick={() => applyAll(available.map((job) => job.id))}
 					>
-						Apply all
+						Apply to {available.length}
 					</Button>
 				)}
 			</div>
@@ -159,60 +200,112 @@ export function TopMatches({
 				</div>
 			)}
 			{jobsPart.status === "error" && (
-				<LoadError message={jobsPart.message} onRetry={reload} />
+				<div className="py-4">
+					<MochiScene
+						kind="torn"
+						text={
+							browsing ? "The jobs didn’t load" : "Your matches didn’t load"
+						}
+						action="Try again"
+						onAction={reload}
+					/>
+				</div>
 			)}
-			<CardGroup orientation="inline">
-				{rows.map((match) => {
-					return (
-						<MatchRow
-							change={changes[match.id]}
-							onSettled={(change) => settle(match.id, change)}
-							key={match.id}
-							selected={selectedMatchId === match.id}
-							onClick={() =>
-								select(
-									selectedMatchId === match.id && !showTimeline
-										? null
-										: match.id,
-								)
-							}
-							label={`${match.title} at ${match.companyName}`}
-							className="pl-2.5 @max-[400px]:grid @max-[400px]:grid-cols-[auto_minmax(0,1fr)] @max-[400px]:gap-y-0 @max-[400px]:pb-3"
-						>
-							<MatchLogo job={match} />
-							<CardHeader>
-								<CardTitle>{match.title}</CardTitle>
-								<CardDescription className={typeClass("body", size)}>
-									{jobSubtitle(match)}
-								</CardDescription>
-							</CardHeader>
-							<CardFooter className="pr-2.5 @max-[400px]:col-start-2 @max-[400px]:ml-0">
-								<ApplicationButton
-									stage={stateOf(match.id).stage}
-									onClick={() => apply(match.id)}
-								/>
-								<Button
-									size="compact"
-									variant="ghost"
-									onClick={(event) => {
-										if (event.detail > 0)
-											setChanges((prev) => ({ ...prev, [match.id]: "exit" }));
-										pass(match.id);
-									}}
-								>
-									Pass
-								</Button>
-							</CardFooter>
-						</MatchRow>
-					);
-				})}
-			</CardGroup>
-			{jobsPart.status !== "ready" ? null : !remaining.length ? (
-				<p className={cn(typeClass("body", size), "text-muted-foreground")}>
-					{jobs.length ? "No more jobs to show." : jobsPart.data.emptyMessage}
-				</p>
+			{rows.length > 0 && (
+				<CardGroup orientation="inline">
+					{rows.map((match) => {
+						return (
+							<MatchRow
+								change={changes[match.id]}
+								onSettled={(change) => settle(match.id, change)}
+								key={match.id}
+								selected={selectedMatchId === match.id}
+								onClick={() =>
+									select(
+										selectedMatchId === match.id && !showTimeline
+											? null
+											: match.id,
+									)
+								}
+								label={`${match.title} at ${match.companyName}`}
+								className="pl-2.5 @max-[400px]:grid @max-[400px]:grid-cols-[auto_minmax(0,1fr)] @max-[400px]:gap-y-0 @max-[400px]:pb-3"
+							>
+								<MatchLogo job={match} />
+								<CardHeader>
+									<CardTitle className="min-w-0 max-w-full whitespace-nowrap">
+										{match.title}
+									</CardTitle>
+									<CardDescription
+										className={cn(typeClass("body", size), "truncate")}
+									>
+										{jobSubtitle(match)}
+									</CardDescription>
+								</CardHeader>
+								<CardFooter className="pr-2.5 @max-[400px]:col-start-2 @max-[400px]:ml-0">
+									{/* Not before it is known which ones they applied to. */}
+									{applied && (
+										<ApplicationAction
+											state={stateOf(match.id)}
+											onPress={() => apply(match.id)}
+										/>
+									)}
+									{applied && canApply(stateOf(match.id).stage) && (
+										<Button
+											size="compact"
+											variant="ghost"
+											onClick={(event) => {
+												if (event.detail > 0)
+													setChanges((prev) => ({
+														...prev,
+														[match.id]: "exit",
+													}));
+												pass(match, () =>
+													setChanges((prev) => ({
+														...prev,
+														[match.id]: "enter",
+													})),
+												);
+											}}
+										>
+											Pass
+										</Button>
+									)}
+								</CardFooter>
+							</MatchRow>
+						);
+					})}
+				</CardGroup>
+			)}
+			{jobsPart.status !== "ready" ? null : jobsPart.data.needsResume ? (
+				<AddResume
+					stillMissing={resumeAsked}
+					onAdded={() => {
+						setResumeAsked(true);
+						return reload();
+					}}
+				/>
+			) : !remaining.length ? (
+				jobs.length || jobsPart.data.allDecided ? (
+					<div className="py-4">
+						<MochiScene
+							kind="done"
+							action="Find more jobs"
+							onAction={() => askAgent(MORE_JOBS)}
+						/>
+					</div>
+				) : (
+					<div className="py-4">
+						<MochiScene
+							kind="waiting"
+							text={jobsPart.data.emptyMessage.replace(/\.$/, "")}
+							action="Find more jobs"
+							onAction={() => askAgent(MORE_JOBS)}
+						/>
+					</div>
+				)
 			) : (
-				!browsing && (
+				!browsing &&
+				remaining.length > matches.length && (
 					<Button
 						variant="ghost"
 						size="compact"

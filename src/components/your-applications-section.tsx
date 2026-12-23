@@ -1,7 +1,10 @@
 import { useState } from "react";
+import {
+	ApplicationAction,
+	ApplicationStatus,
+} from "@/components/application-timeline";
 import { OpenFolioIllustration } from "@/components/empty-state-illustrations";
 import { LoadError } from "@/components/load-error";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
 	Card,
@@ -12,7 +15,11 @@ import {
 	CardTitle,
 } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import type { Applications } from "@/components/use-applications";
+import {
+	type Applications,
+	needsPerson,
+	stateOfRow,
+} from "@/components/use-applications";
 import { fontWeights } from "@/lib/font-weight";
 import { typeClass, useSizeContext } from "@/lib/size-context";
 import { cn } from "@/lib/utils";
@@ -27,6 +34,12 @@ export function YourApplicationsSection({
 	const { size } = useSizeContext();
 	const { rows, listError, refresh, open } = applications;
 	const [showAll, setShowAll] = useState(false);
+	// What waits for them comes first. The rest stays newest first.
+	const sorted =
+		rows &&
+		[...rows].sort(
+			(a, b) => Number(needsPerson(b.stage)) - Number(needsPerson(a.stage)),
+		);
 
 	return (
 		<section
@@ -51,9 +64,9 @@ export function YourApplicationsSection({
 			{!rows && listError && (
 				<LoadError message={listError} onRetry={refresh} />
 			)}
-			{rows && rows.length > 0 && (
+			{sorted && sorted.length > 0 && (
 				<CardGroup orientation="inline">
-					{(showAll ? rows : rows.slice(0, SHOWN)).map((application) => (
+					{(showAll ? sorted : sorted.slice(0, SHOWN)).map((application) => (
 						<Card
 							key={application.id}
 							className="px-2.5"
@@ -63,18 +76,25 @@ export function YourApplicationsSection({
 							})}
 						>
 							<CardHeader>
-								<CardTitle>{application.title ?? "Untitled role"}</CardTitle>
-								<CardDescription className={typeClass("body", size)}>
+								<CardTitle className="min-w-0 max-w-full whitespace-nowrap">
+									{application.title ?? "Untitled role"}
+								</CardTitle>
+								<CardDescription
+									className={cn(typeClass("body", size), "truncate")}
+								>
 									{application.companyName}
 								</CardDescription>
 							</CardHeader>
-							{application.status && (
-								<CardFooter>
-									<Badge variant="solid" color="gray">
-										{application.status}
-									</Badge>
-								</CardFooter>
-							)}
+							<CardFooter>
+								{application.jobId && needsPerson(application.stage) ? (
+									<ApplicationAction
+										state={stateOfRow(application)}
+										onPress={() => open(application.jobId as string)}
+									/>
+								) : (
+									<ApplicationStatus state={stateOfRow(application)} />
+								)}
+							</CardFooter>
 						</Card>
 					))}
 				</CardGroup>

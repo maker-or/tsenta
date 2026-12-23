@@ -17,6 +17,13 @@ export default defineTool({
 		const job = await load(() =>
 			convex().action(api.agent.getJob, { ...caller(ctx), jobId }),
 		);
+		if (job.application) {
+			return {
+				status: "shown",
+				note: `They already pressed Apply on this one before. Where it is: ${job.application}`,
+				job: { ...job, description: null },
+			};
+		}
 		return {
 			status: "shown",
 			note: "Nothing has been applied to yet. The person has to press Apply.",

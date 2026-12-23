@@ -13,8 +13,11 @@ import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
 
 export function SignIn({
+	ended = false,
 	onSignedIn,
 }: {
+	/** They were signed in, and didn't sign out themselves. */
+	ended?: boolean;
 	onSignedIn: (token: string) => void;
 }) {
 	const { size } = useSizeContext();
@@ -70,7 +73,9 @@ export function SignIn({
 				>
 					{sent
 						? `Enter the 6-digit code sent to ${sent.sentTo}.`
-						: "We’ll email you a code. If you’re new, this creates your Tsenta account."}
+						: ended
+							? "Your Tsenta connection ended. Sign in again to carry on where you were."
+							: "We’ll email you a code. If you’re new, this creates your Tsenta account."}
 				</p>
 
 				<form className="mt-6 flex flex-col gap-4" onSubmit={submit} noValidate>

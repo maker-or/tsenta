@@ -3,6 +3,7 @@
 // doesn't publish the full list, so the control follows from the options and the
 // value first, and from the kind's name only after that.
 import {
+	anySalary,
 	type FormAnswer,
 	type FormField,
 	isEmpty,
@@ -38,6 +39,13 @@ function betterControl(id: string, label: string, value: string) {
 		)
 	) {
 		const lakhs = /^(\d+(?:\.\d+)?) ?LPA$/i.exec(value)?.[1];
+		// CTC is what Indian employers call it. Any other salary can be in any
+		// currency, and a field for an amount takes only the number.
+		if (!lakhs && !/\bctc\b/i.test(label)) {
+			return value || /amount/i.test(id)
+				? null
+				: { field: { label, ...anySalary }, initial: undefined };
+		}
 		if (value && !lakhs) return null;
 		return {
 			field: salaryField(label),

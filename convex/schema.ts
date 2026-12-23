@@ -12,7 +12,14 @@ export const approvalKind = v.union(
 	v.literal("submit"),
 	/** Don't send it. */
 	v.literal("stop"),
+	/** Write this resume again, with what they asked for. */
+	v.literal("redo"),
+	/** Use their own resume, not the tailored one. */
+	v.literal("original"),
 );
+
+/** Why a job can never be applied to. */
+export const deadEnd = v.union(v.literal("closed"), v.literal("unsupported"));
 
 export const applyPreferences = v.object({
 	reviewBeforeSubmit: v.optional(v.boolean()),
@@ -58,6 +65,8 @@ export default defineSchema({
 			// No answer came back, so it may or may not have happened.
 			v.literal("unknown"),
 		),
+		/** Set when Tsenta refused for good, so the app still knows after a reload. */
+		reason: v.optional(deadEnd),
 		applicationId: v.optional(v.string()),
 		/** Whether Tsenta will stop at the filled form before sending. */
 		pausesOnForm: v.optional(v.boolean()),
@@ -75,6 +84,23 @@ export default defineSchema({
 	sessions: defineTable({ userId: v.id("users"), tokenHash: v.string() })
 		.index("by_token_hash", ["tokenHash"])
 		.index("by_user", ["userId"]),
+
+	// Past chats, for the menu in the chat. The title is how the first message began.
+	chats: defineTable({
+		userId: v.id("users"),
+		/** eve's session id. */
+		chatId: v.string(),
+		title: v.string(),
+		sent: v.number(),
+		usedAt: v.number(),
+	})
+		.index("by_user_chat", ["userId", "chatId"])
+		.index("by_user_used", ["userId", "usedAt"]),
+
+	// Jobs they pressed Pass on, so those aren't suggested again.
+	passes: defineTable({ userId: v.id("users"), jobId: v.string() })
+		.index("by_user", ["userId"])
+		.index("by_user_job", ["userId", "jobId"]),
 
 	// Tsenta credentials, one row per user. The three *Encrypted fields hold
 	// AES-256-GCM ciphertext from lib/crypto.ts, never plain text.

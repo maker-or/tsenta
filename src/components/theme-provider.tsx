@@ -19,15 +19,18 @@ interface ThemeContextValue {
 	theme: Theme;
 	resolvedTheme: ResolvedTheme;
 	setTheme: (theme: Theme) => void;
+	/** Only here, for a choice made and saved in another window. */
+	applyTheme: (theme: Theme) => void;
 }
 
 const ThemeContext = createContext<ThemeContextValue>({
 	theme: "light",
 	resolvedTheme: "light",
 	setTheme: () => {},
+	applyTheme: () => {},
 });
 
-const STORAGE_KEY = "tsenta-theme";
+export const THEME_KEY = "tsenta-theme";
 // Match --surface-1 (top chrome background) so mobile status bars blend seamlessly.
 const THEME_COLORS: Record<ResolvedTheme, string> = {
 	light: "#FAFAFA",
@@ -71,7 +74,7 @@ export function ThemeProvider({
 	useEffect(() => {
 		setMounted(true);
 		try {
-			const stored = window.localStorage.getItem(STORAGE_KEY);
+			const stored = window.localStorage.getItem(THEME_KEY);
 			if (stored === "system" || stored === "light" || stored === "dark") {
 				setThemeState(stored);
 			}
@@ -108,7 +111,7 @@ export function ThemeProvider({
 	const setTheme = useCallback((next: Theme) => {
 		setThemeState(next);
 		try {
-			window.localStorage.setItem(STORAGE_KEY, next);
+			window.localStorage.setItem(THEME_KEY, next);
 		} catch {
 			// Ignore: theme still applies for this session.
 		}
@@ -135,7 +138,7 @@ export function ThemeProvider({
 	}, [resolvedTheme, setTheme]);
 
 	const value = useMemo<ThemeContextValue>(
-		() => ({ theme, resolvedTheme, setTheme }),
+		() => ({ theme, resolvedTheme, setTheme, applyTheme: setThemeState }),
 		[theme, resolvedTheme, setTheme],
 	);
 

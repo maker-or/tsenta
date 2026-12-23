@@ -1,5 +1,13 @@
-import { useEffect, useId, useMemo, useState } from "react";
+import {
+	createContext,
+	useContext,
+	useEffect,
+	useId,
+	useMemo,
+	useState,
+} from "react";
 import { DateInput } from "@/components/inline-form";
+import { SessionContext } from "@/components/session";
 import {
 	type AskUserAnswer,
 	type AskUserQuestion,
@@ -16,6 +24,7 @@ import {
 	type FormField,
 	isEmpty,
 } from "@/lib/inline-form";
+import { keep, readKept } from "@/lib/kept";
 import { useShape } from "@/lib/shape-context";
 import { typeClass, useSizeContext } from "@/lib/size-context";
 import { cn } from "@/lib/utils";
@@ -173,6 +182,9 @@ function onlyLatest(fields: FormField[], before: Given, after: Given): Given {
 	return next;
 }
 
+/** The components page begins at answers that didn't go through. The app never does. */
+export const StartsUnsentContext = createContext(false);
+
 /** Answers that didn't go through. They are kept, so nothing is asked again. */
 export function UnsentAnswers({
 	problem,
@@ -292,12 +304,15 @@ function DateStep({
 /** Questions for the person, one at a time, in Fluid's own question card. */
 export function QuestionSteps({
 	fields,
+	keepAs,
 	skipLabel,
 	skipping = false,
 	onSkip,
 	onComplete,
 }: {
 	fields: FormField[];
+	/** What the answers so far are kept under, so a reload doesn’t lose them. */
+	keepAs: string;
 	/** Leaves all of it unanswered. */
 	skipLabel: string;
 	skipping?: boolean;
@@ -305,9 +320,24 @@ export function QuestionSteps({
 	onComplete: (answers: FormAnswers) => void;
 }) {
 	const questions = useMemo(() => fields.map(toQuestion), [fields]);
-	const [index, setIndex] = useState(0);
-	const [given, setGiven] = useState<Given>({});
+	// The components page has no token, and keeps nothing.
+	const token = useContext(SessionContext)?.token;
+	// Answers only fit the questions they were given to, choices and limits included.
+	const asked = useMemo(() => JSON.stringify(fields), [fields]);
+	const [kept] = useState(() => {
+		const last = token
+			? readKept<{ asked: string; index: number; given: Given }>(keepAs)
+			: null;
+		return last?.asked === asked ? last : null;
+	});
+	const [index, setIndex] = useState(kept?.index ?? 0);
+	const [given, setGiven] = useState<Given>(kept?.given ?? {});
 	const field = fields[index];
+	useEffect(() => {
+		if (token && Object.keys(given).length) {
+			keep(keepAs, { asked, index, given });
+		}
+	}, [token, keepAs, asked, index, given]);
 
 	function finish(all: Given) {
 		onComplete(

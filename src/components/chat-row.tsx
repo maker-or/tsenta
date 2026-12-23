@@ -1,6 +1,10 @@
 import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
-import mochi from "@/assets/mochi.svg";
-import { MochiThinking } from "@/components/mochi-thinking";
+import { MochiWaiting, type Waiting } from "@/components/cant-reach-tsenta";
+import {
+	MochiStage,
+	SceneRowProvider,
+	useSceneRow,
+} from "@/components/mochi-scene";
 import { PersonFace } from "@/components/person-face";
 import { Button } from "@/components/ui/button";
 import { ChatMessage } from "@/components/ui/chat-message";
@@ -9,61 +13,71 @@ import { cn } from "@/lib/utils";
 const PICTURE = "size-11 shrink-0 md:size-13";
 
 /**
- * Mochi, in the same two-tone drawing style as the person's face. As wide as the
- * face but taller, to fit the long body.
- */
-export function MochiPicture() {
-	return (
-		<img
-			src={mochi}
-			alt=""
-			className="aspect-[108/130] w-11 shrink-0 md:w-13"
-		/>
-	);
-}
-
-/**
  * One turn in the conversation: a picture, then what they said. Mochi is on
  * the left, the person on the right with a drawn face, the same for everyone. The
  * side and the picture say who is talking, so the name is only for screen readers.
+ * When something goes wrong, Mochi's picture turns into a scene of that, and what it
+ * was saying is put away for as long as that lasts.
  */
 export function ChatRow({
 	from,
 	thinking = false,
+	waiting,
+	aside,
 	children,
 }: {
 	from: "mochi" | "person";
 	/** Mochi is still busy, and nothing else on screen is moving to show it. */
 	thinking?: boolean;
+	/** Set when it is Tsenta that Mochi waits for, and not its own words. */
+	waiting?: Waiting | null;
+	/** Beside the cloud: a way to stop what Mochi is busy with. */
+	aside?: ReactNode;
 	children?: ReactNode;
 }) {
-	return (
+	const { scene, report } = useSceneRow();
+	const words = (
 		<div
 			className={cn(
-				"flex w-full gap-2.5 md:gap-3",
-				// The person's face is at the end of the message, where the bubble's
-				// dots lead.
-				from === "person" ? "flex-row-reverse items-end" : "items-start",
+				"relative flex min-w-0 flex-1 flex-col gap-3",
+				// Mochi's first line sits level with the middle of the picture, and
+				// stays there while a reply grows.
+				from === "mochi" && children && "pt-2.5 md:pt-3.5",
+				// Still there, so nothing someone filled in is lost.
+				scene && "hidden",
 			)}
 		>
-			{from === "mochi" ? (
-				<MochiPicture />
-			) : (
-				<PersonFace className={cn(PICTURE, "text-[#4169f5]")} />
-			)}
-			<div
-				className={cn(
-					"relative flex min-w-0 flex-1 flex-col gap-3",
-					// Mochi's first line sits level with the middle of the picture, and
-					// stays there while a reply grows.
-					from === "mochi" && children && "pt-2.5 md:pt-3.5",
-				)}
-			>
-				<span className="sr-only">{from === "mochi" ? "Mochi" : "You"}</span>
+			<span className="sr-only">{from === "mochi" ? "Mochi" : "You"}</span>
+			<SceneRowProvider value={report}>
 				{children}
 				{/* Beside Mochi, or under the words when a reply has begun. */}
-				{thinking && <MochiThinking />}
+				{thinking && (
+					<div className="flex flex-wrap items-center gap-3">
+						<MochiWaiting on={waiting} />
+						{!scene && aside}
+					</div>
+				)}
+			</SceneRowProvider>
+		</div>
+	);
+	if (from === "mochi") {
+		return (
+			<div className="flex w-full flex-col gap-3">
+				<MochiStage scene={scene}>{words}</MochiStage>
+				{/* Stopping is wanted most when it looks stuck. In line with the words. */}
+				{scene && thinking && aside && (
+					<div className="flex flex-wrap gap-3 pl-13.5 empty:hidden md:pl-16">
+						{aside}
+					</div>
+				)}
 			</div>
+		);
+	}
+	return (
+		// The person's face is at the end of the message, where the bubble's dots lead.
+		<div className="flex w-full flex-row-reverse items-end gap-2.5 md:gap-3">
+			<PersonFace className={cn(PICTURE, "text-[#4169f5]")} />
+			{words}
 		</div>
 	);
 }

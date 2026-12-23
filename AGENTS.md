@@ -9,7 +9,7 @@ interface is at `/agent`. Its empty state is a placeholder: the user will
 describe the real one, so don't design it unasked.
 
 - App shell: Fluid Functionalism `Sidebar` + `SidebarInset`, no topbar.
-- Home screen (`src/routes/_app/index.tsx`): monthly summary, composer, top matches, and
+- Home screen (`src/components/home.tsx`): monthly summary, composer, top matches, and
   applications, all read through `convex/lib/tsenta.ts`. Keep the summary's timed shimmer. Do not
   add sections, controls, or copy without being asked.
 
@@ -25,6 +25,7 @@ app reaches an employer or uses a real application. Only sign-in is real.
   200. They are saved for the final test.
 - Never present stand-in data as real, or a flow that works here as proven on Tsenta.
 - Don't add a second switch or fake data elsewhere: `TSENTA_MODE` is the only one.
+  The components page is the one exception. It never reaches the server.
 - To check which one is on: `bunx convex env get TSENTA_MODE`.
 - How it works: "The Tsenta sandbox". Going back: "Switching to the real Tsenta".
   When the switch happens, update this section and rule 7 in `CLAUDE.md`.
@@ -165,7 +166,8 @@ form, every answer editable → the last Apply.
 - The chat asks only what Mochi can't answer, one question at a time
   (`question-steps.tsx`, on Fluid's `AskUserQuestions`, with Fluid's date picker
   for dates). The whole form is only ever in the side panel, behind Review.
-- Salaries are asked in LPA (`salaryField` in `src/lib/inline-form.ts`).
+- A salary is asked in LPA when the employer says CTC (`salaryField` in
+  `src/lib/inline-form.ts`), and otherwise as text with its currency (`anySalary`).
   `employerForm.ts` finds employers' text fields that really ask for a salary or
   a date, gives the person the right control, and writes the answer back as text:
   "12.5 LPA" (or 1250000 where the field is an amount) and "11 January 2027". A
@@ -213,6 +215,43 @@ the top of `convex/lib/sandbox/tools.ts`: check it with one real application. It
 has no PDF, cover letter, inbox or rate limits, and answers an option it doesn't
 handle with an error instead of ignoring it.
 
+### The components page
+
+`/components` shows the components we put together ourselves (Top Matches, not a plain
+Fluid button) on a canvas. Click one, and the panel on the right (`state-panel.tsx`)
+puts it in any of its states. It needs no sign-in, and is on the live site too.
+
+- It lives in `src/showcase/`, one file per component. Add it to one of the
+  columns in `src/showcase/page.tsx` (`HOME`, `APPLYING`, `SCREENS`). **When you add or change a state in the app, update it
+  there too.**
+- Always render the app's real component, never a copy. `PretendBackend` stands in for
+  the session, the dashboard and `api.applications`, and has no address to call.
+- An entry lists its states in `topics`, and `details(values)` gives only what makes a
+  difference in the state it is in: pick a topic, then a state, then its details. Never
+  show an option that does nothing there. A question about pressing something names the
+  buttons (`buttons`), exactly as they are written on them. Picking a
+  result shows that result: the page presses the button itself (`usePress`), so nobody has
+  to go through the steps first. Things that look the same are one state, with a `note` naming the others. Within
+  an entry each look appears once, whatever leads to it, and a part with an entry of its
+  own (Questions, Resume review) shows its problems only there.
+  Long text is one switch for the whole panel (`longText`), never an option per state.
+  Every state and option says what it means (`Named`, `means`), shown by its i button:
+  one plain sentence for someone who has never seen the app.
+  Nothing asks for a number, such as how many jobs: the page picks a good one. Application stages come from
+  `applyingTopics`, which leaves out the ones that repeat another state; a new one fails the type check until it is named.
+- Side panel is where applying from the home screen happens, step by step. Top Matches
+  shows none of those stages there: its row only says "Applying", then leaves
+  (in the Side panel entry it stays, so the list holds still).
+- The chat is a whole screen, so it gets a window (iframe) of its own: give an entry
+  `heights` for that. `/components?screen=chat` opens it alone, also on a phone.
+- `pretendMochi` answers instead of eve, through `AgentChat`'s `useAgent`. Typing "find
+  jobs", "ask me questions" or "apply" gets that kind of reply; anything else gets a
+  long one. `pretendApplying` takes an application from Apply to Sent.
+- A state stays as it is until the person presses something in it. Never let one turn
+  into another by itself, even where the app does.
+- The panel is Fluid too. DialKit was removed; don't bring it back.
+- `src/showcase/samples.ts` reads the made-up jobs in `convex/lib/sandbox/data.ts`.
+
 ### Switching to the real Tsenta
 
 Only when the user asks. The switch is one setting, and **nothing has to be deleted**:
@@ -258,7 +297,8 @@ still wants it gone, go in this order, or Convex refuses the new schema:
    dashboard. Never clear `users`, `sessions`, `connections` or `approvals`.
 2. In `convex/lib/tsenta.ts`, remove the `sandbox` branch in `connect`, move
    `TOOLS_PATH` there from `sandbox/access.ts`, and fix the comment at the top.
-3. Delete `convex/sandbox.ts`, `convex/lib/sandbox/` and `convex/http.ts`. If
+3. Move `data.ts` to `src/showcase/` first: the components page uses it.
+   Delete `convex/sandbox.ts`, `convex/lib/sandbox/` and `convex/http.ts`. If
    `http.ts` has other routes by then, remove only the stand-in's.
 4. In `convex/schema.ts`, remove both sandbox tables, `sandboxStatus` and `fields`,
    and leave only `live` in `tsentaMode`. Do the same for `TSENTA_MODE` in
@@ -290,7 +330,10 @@ switch back to `claude-haiku-5-5` before real people use it. `eveTanStack()` in
 `vite.config.ts` serves it at `/eve/v1/*` with the app. Read the matching docs
 in `node_modules/eve/docs/` before changing it.
 
-- `agent/agent.ts` — model and spend limit. eve's default tools (shell, files,
+- `convex/passes.ts` — jobs they passed on, left out of every search until undone.
+- `convex/chats.ts` — titles and addresses of past chats, for the menu in the chat.
+  What was said stays in eve.
+- `agent/agent.ts` — model, when a long chat is summarized, and spend limit. eve's default tools (shell, files,
   web) are off; keep them off.
 - `agent/instructions.md` — how it behaves and writes.
 - `agent/channels/eve.ts` — accepts only a signed-in user's session token. Don't
@@ -329,13 +372,27 @@ The interface:
   `Table` in a `ScrollArea`, fenced code is `CodeBlock`, the rest is plain tags
   styled by `.typeset`. A single line break shows as one. Map to a Fluid component before writing markup. Images
   are never loaded, since a job posting could use one to leak the chat.
+- `src/components/mochi-scene.tsx` — what went wrong, told with a picture: Mochi's own
+  picture in the row changes and something joins it, and everything else in the row is
+  put away for as long as it lasts. Each kind is one entry in `SCENES`, with a
+  drawing per kind of problem, and only the words differ within one: `lost` (Tsenta didn't answer), `closed` (the
+  job is closed) and `unsupported` (Tsenta can't apply on that site), `coins` (none left), `torn` (it
+  didn't load), `waiting` (nothing there yet, so Mochi keeps its color). Anything in a row
+  can ask for one with `<MochiScene>`; outside a row it brings its own Mochi.
+- `src/components/add-on-tsenta.tsx` — the three steps for what can only be done on
+  Tsenta, and `AddResume` for someone without a resume. Links are in `src/lib/tsenta-site.ts`.
+- `src/components/no-page.tsx` — a wrong address, and a page that crashed.
+- `src/lib/kept.ts` — answers typed and not sent, kept for this tab until sign-out.
+- `src/components/cant-reach-tsenta.tsx` — when to show `lost` while waiting: after 20
+  seconds of silence. A call that fails with `unavailable` shows it at once. A tool of
+  Mochi's says it with the message in `src/lib/unreachable.ts`.
 - `src/components/chat-row.tsx` — one turn in the chat: a picture, then
   16px text (set in `ChatText`). No names or times. Only the person's
   messages have a bubble: a thought bubble whose two dots lead to the face, which
   sits at the message's end, in the face's two blues. Mochi's are plain text. The
   person's long messages are clipped to three lines with "Show more". Mochi, the mascot (a tall bear
   in sunglasses), is on the left, the person on the right with the same face for
-  everyone. `src/assets/mochi.svg` and `src/components/person-face.tsx` share one style: no
+  everyone. `src/components/mochi-picture.tsx` and `src/components/person-face.tsx` share one style: no
   background, two shades of one color (green, blue), thick wobbly lines and
   little detail. The person's face takes the text color, and
   stands in for "you've" in the home screen's summary. The lines must show on both the light and the dark page. Not
@@ -371,14 +428,16 @@ hotkey).
   stock-style; regenerate/reinstall from `@fluid` instead of hand-patching,
   unless fixing a local integration bug).
 - `src/components/fluid-root.tsx` — generated settings wrapper. Keep it.
-- `src/components/providers.tsx` — theme provider + `FluidRoot`.
+- `src/components/providers.tsx` — theme provider + `FluidRoot`. Signing in and the
+  dashboard's data are in `src/routes/_app.tsx`, so `/components` works without them.
 - `src/lib/`, `src/hooks/` — shared Fluid systems (shape, size, icons,
   surfaces, springs, fluid hover).
 - `src/routes/__root.tsx` — root layout: `<html style="--fluid-accent">`,
   providers, `HeadContent`/`Scripts`.
 - `src/routes/_app.tsx` — the shell with the sidebar
   (`src/components/app-sidebar.tsx`), shared by the pages in `src/routes/_app/`.
-- `src/routes/_app/index.tsx` — the dashboard.
+- `src/routes/_app/index.tsx` — the dashboard. What it shows is `src/components/home.tsx`.
+  The components page shows its sections one by one, not the whole page.
 - `src/styles.css` — Tailwind v4 CSS-first theme. The shadcn CLI maintains
   the token blocks (`:root`, `.dark`, `@theme`); the Allo import, the
   `--font-sans`/`--font-mono` definitions (both `"Allo"`), and base layer

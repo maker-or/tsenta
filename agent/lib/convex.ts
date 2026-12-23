@@ -2,6 +2,8 @@ import { ConvexHttpClient } from "convex/browser";
 import { ConvexError } from "convex/values";
 import type { ToolContext } from "eve/tools";
 import type { Id } from "../../convex/_generated/dataModel";
+import type { AppErrorCode } from "../../convex/lib/errors";
+import { TSENTA_SILENT } from "../../src/lib/unreachable";
 
 function required(name: string): string {
 	const value = process.env[name];
@@ -26,7 +28,11 @@ export async function load<T>(call: () => Promise<T>): Promise<T> {
 		return await call();
 	} catch (error) {
 		if (error instanceof ConvexError) {
-			throw new Error((error.data as { message: string }).message);
+			const { code, message } = error.data as {
+				code: AppErrorCode;
+				message: string;
+			};
+			throw new Error(code === "unavailable" ? TSENTA_SILENT : message);
 		}
 		console.error(error);
 		throw new Error("This didn’t load. Try again.");

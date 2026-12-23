@@ -58,6 +58,20 @@ export function parseJob(raw: Raw) {
 	};
 }
 
+/** Why Tsenta found nothing, when it is not about which jobs there are. */
+const CANNOT_SEARCH = ["NO_PROFILE", "TEMPORARILY_UNAVAILABLE"];
+
+/** Whether there were jobs to look through at all. */
+export const couldSearch = (result: Raw) =>
+	!CANNOT_SEARCH.includes(asString(result.zeroResultReason) ?? "");
+
+/** Tsenta answered, but only that it can't look right now. */
+export const cantLoadJobs = (result: Raw) =>
+	asString(result.zeroResultReason) === "TEMPORARILY_UNAVAILABLE";
+
+export const needsResume = (result: Raw) =>
+	asString(result.zeroResultReason) === "NO_PROFILE";
+
 const EMPTY_REASONS: Record<string, string> = {
 	NO_PROFILE: "Add your resume on Tsenta to get matches.",
 	NO_MATCHING_JOBS: "No jobs match your profile this week.",

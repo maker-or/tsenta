@@ -11,7 +11,7 @@ import {
 	useState,
 } from "react";
 import { showRefreshToast } from "@/components/app-toaster";
-import { errorMessage, useSession } from "@/components/session";
+import { errorCode, errorMessage, useSession } from "@/components/session";
 import { api } from "../../convex/_generated/api";
 
 type DashboardData = FunctionReturnType<typeof api.dashboard.load>;
@@ -20,20 +20,23 @@ type Loaded<S> = S extends { ok: true; data: infer T } ? T : never;
 /** What a part of the dashboard has to show right now. */
 export type Part<T> =
 	| { status: "loading" }
-	| { status: "error"; message: string }
+	| { status: "error"; message: string; unreachable?: boolean }
 	| { status: "ready"; data: T };
 
-type Dashboard = {
+export type Dashboard = {
 	[K in keyof DashboardData]: Part<Loaded<DashboardData[K]>>;
 } & {
-	reload: () => void;
+	reload: () => unknown;
 	/** Applications left, after something used one or gave one back. */
 	updateBalance: (balance: number) => void;
+	/** Counts the months again, after something was sent. */
+	refreshMonths: () => void;
 };
 
 export type JobMatch = Loaded<DashboardData["jobs"]>["items"][number];
 
-const DashboardContext = createContext<Dashboard | null>(null);
+/** Exported for the components page, which brings its own data. */
+export const DashboardContext = createContext<Dashboard | null>(null);
 const NO_JOBS: JobMatch[] = [];
 
 export function useDashboard(): Dashboard {
@@ -51,7 +54,10 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
 	const { token } = useSession();
 	const load = useAction(api.dashboard.load);
 	const [data, setData] = useState<DashboardData | null>(null);
-	const [error, setError] = useState<string | null>(null);
+	const [error, setError] = useState<{
+		message: string;
+		unreachable: boolean;
+	} | null>(null);
 	const latestRequest = useRef(0);
 
 	const reload = useCallback(async () => {
@@ -66,7 +72,11 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
 				showRefreshToast(Date.now());
 			}
 		} catch (cause) {
-			if (request === latestRequest.current) setError(errorMessage(cause));
+			if (request !== latestRequest.current) return;
+			setError({
+				message: errorMessage(cause),
+				unreachable: errorCode(cause) === "unavailable",
+			});
 		}
 	}, [load, token]);
 
@@ -81,11 +91,27 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
 		setData((old) => old && { ...old, balance: { ok: true, data: balance } });
 	}, []);
 
+	const loadMonths = useAction(api.dashboard.months);
+	const latestMonths = useRef(0);
+	const refreshMonths = useCallback(() => {
+		const request = ++latestMonths.current;
+		const page = latestRequest.current;
+		loadMonths({ sessionToken: token })
+			.then((months) => {
+				// A newer count, or a newer page, knows better.
+				if (request !== latestMonths.current) return;
+				if (page !== latestRequest.current) return;
+				setData((old) => old && { ...old, months: { ok: true, data: months } });
+			})
+			// The old numbers stay until the next time.
+			.catch(() => {});
+	}, [loadMonths, token]);
+
 	const value = useMemo<Dashboard>(() => {
 		function part<K extends keyof DashboardData>(
 			key: K,
 		): Part<Loaded<DashboardData[K]>> {
-			if (error) return { status: "error", message: error };
+			if (error) return { status: "error", ...error };
 			const section = data?.[key];
 			if (!section) return { status: "loading" };
 			return section.ok
@@ -93,7 +119,11 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
 						status: "ready",
 						data: section.data as Loaded<DashboardData[K]>,
 					}
-				: { status: "error", message: section.message };
+				: {
+						status: "error",
+						message: section.message,
+						unreachable: section.unreachable,
+					};
 		}
 		return {
 			jobs: part("jobs"),
@@ -102,8 +132,9 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
 			firstName: part("firstName"),
 			reload,
 			updateBalance,
+			refreshMonths,
 		};
-	}, [data, error, reload, updateBalance]);
+	}, [data, error, reload, updateBalance, refreshMonths]);
 
 	return (
 		<DashboardContext.Provider value={value}>
