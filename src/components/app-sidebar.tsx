@@ -19,11 +19,6 @@ const NAV_ITEMS = [
 	{ label: "Dashboard", icon: "home" },
 	{ label: "Agent", icon: "brain" },
 	{ label: "Browse jobs", icon: "search" },
-	{ label: "Auto Apply", icon: "rocket" },
-	{ label: "Tracker", icon: "square-library" },
-	{ label: "Networking", icon: "users" },
-	{ label: "Profile", icon: "user" },
-	{ label: "Interview", icon: "message-circle" },
 ] as const satisfies readonly { label: string; icon: IconName }[];
 
 export type NavLabel = (typeof NAV_ITEMS)[number]["label"];

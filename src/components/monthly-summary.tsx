@@ -9,9 +9,10 @@ import {
 	wrap,
 } from "motion/react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { FlameMark, NotionMark, PurpleMark } from "@/components/company-marks";
 import { useDashboard } from "@/components/dashboard-data";
 import { PersonFace } from "@/components/person-face";
+import { Button } from "@/components/ui/button";
+import type { Applications } from "@/components/use-applications";
 import { fontWeights } from "@/lib/font-weight";
 import { useIcons } from "@/lib/icon-context";
 import { typeClass, useSizeContext } from "@/lib/size-context";
@@ -50,10 +51,20 @@ function placeholderStats(): MonthlySummaryStat[] {
 	}));
 }
 
-function useMonthlyStats() {
-	const { months } = useDashboard();
+function useMonthlyStats(sentIds: string | undefined) {
+	const { months, refreshMonths } = useDashboard();
 	const [placeholder] = useState(placeholderStats);
 	const data = months.status === "ready" ? months.data : null;
+	// Something was sent, so these numbers are old. They are asked for again rather
+	// than added to here: nothing says which applications they already count.
+	const before = useRef<string[] | null>(null);
+	useEffect(() => {
+		if (sentIds === undefined) return;
+		const ids = sentIds.split(" ").filter(Boolean);
+		const known = before.current;
+		before.current = ids;
+		if (known && ids.some((id) => !known.includes(id))) refreshMonths();
+	}, [sentIds, refreshMonths]);
 	const stats = useMemo(
 		() =>
 			data?.map((row) => ({
@@ -65,7 +76,6 @@ function useMonthlyStats() {
 	return { stats, status: months.status };
 }
 
-const COUNT_FORMAT = { minimumIntegerDigits: 2 };
 const DRAG_STEP_PX = 5;
 const WHEEL_STEP_THRESHOLD = 18;
 const SHOWN_ICON = { opacity: 1, scale: 1, filter: "blur(0px)" };
@@ -145,7 +155,7 @@ function MonthlyCount({
 			)}
 			style={{ fontVariationSettings: fontWeights.semibold }}
 		>
-			<span className="opacity-0">{String(value).padStart(2, "0")}</span>
+			<span className="opacity-0">{value}</span>
 			<motion.span
 				aria-hidden="true"
 				className="absolute inset-0"
@@ -157,7 +167,7 @@ function MonthlyCount({
 						key={index === 0 ? "start" : month.month}
 						className="block h-full"
 					>
-						{String(month[metric]).padStart(2, "0")}
+						{month[metric]}
 					</span>
 				))}
 			</motion.span>
@@ -178,23 +188,16 @@ const DIGIT_SLOT_STYLE = (delayMs: number, reducedMotion: boolean) => ({
 		: `shimmer 1.35s ease-in-out ${delayMs}ms infinite`,
 });
 
-// Shown when counts fail to load: a zero would be a false claim.
-function UnknownCount() {
-	return (
-		<>
-			<span aria-hidden="true">––</span>
-			<span className="sr-only">an unknown number of</span>
-		</>
-	);
-}
-
 function MetricCountSlot({
+	count,
 	ready,
 	delayMs,
 	reducedMotion,
 	className,
 	children,
 }: {
+	/** Undefined while it loads. */
+	count: number | undefined;
 	ready: boolean;
 	delayMs: number;
 	reducedMotion: boolean;
@@ -208,13 +211,14 @@ function MetricCountSlot({
 				className,
 			)}
 		>
-			{/* Reserve exact 2-digit width so nothing shifts when counts resolve. */}
+			{/* Room for the count as soon as it is known, which is before it shows. Until
+			    then, for the two digits most have. */}
 			<span
 				aria-hidden="true"
 				className="invisible col-start-1 row-start-1 select-none"
 				style={{ fontVariationSettings: fontWeights.semibold }}
 			>
-				00
+				{count ?? "00"}
 			</span>
 			<AnimatePresence mode="popLayout" initial={false}>
 				{ready ? (
@@ -253,10 +257,6 @@ function MetricCountSlot({
 							className="h-[0.74em] w-[0.42em] rounded-[0.2em]"
 							style={DIGIT_SLOT_STYLE(delayMs, reducedMotion)}
 						/>
-						<span
-							className="h-[0.74em] w-[0.42em] rounded-[0.2em]"
-							style={DIGIT_SLOT_STYLE(delayMs + 90, reducedMotion)}
-						/>
 					</motion.span>
 				)}
 			</AnimatePresence>
@@ -264,7 +264,43 @@ function MetricCountSlot({
 	);
 }
 
-export function MonthlySummary() {
+/** The first letters of the companies they applied to last. */
+function CompanyInitials({ names }: { names: string[] }) {
+	return (
+		<span
+			aria-hidden="true"
+			className="inline-flex align-middle text-[var(--surface-1)]"
+		>
+			{names.map((name, index) => (
+				<span
+					key={name}
+					className={cn(
+						"relative flex size-[1.05em] items-center justify-center rounded-full bg-blue-500 ring-2 ring-[var(--surface-1)]",
+						index > 0 && "-ml-[0.3em]",
+					)}
+					style={{
+						zIndex: names.length - index,
+						fontVariationSettings: fontWeights.bold,
+					}}
+				>
+					<span className="text-[0.55em] leading-none">
+						{Array.from(name)[0]?.toUpperCase()}
+					</span>
+				</span>
+			))}
+		</span>
+	);
+}
+
+export function MonthlySummary({
+	applications: { rows },
+}: {
+	applications: Applications;
+}) {
+	const sent = rows?.filter(({ stage }) => stage === "sent");
+	const companies = [
+		...new Set(sent?.flatMap(({ companyName }) => companyName ?? [])),
+	].slice(0, 3);
 	const { size } = useSizeContext();
 	const icons = useIcons();
 	const prefersReducedMotion = useReducedMotion();
@@ -295,7 +331,10 @@ export function MonthlySummary() {
 	const [isHovered, setIsHovered] = useState(false);
 	const [isDragging, setIsDragging] = useState(false);
 
-	const monthRef = useRef<HTMLButtonElement>(null);
+	// Kept as state, since the month comes and goes with what there is to say.
+	const [monthButton, setMonthButton] = useState<HTMLButtonElement | null>(
+		null,
+	);
 	const dragLastYRef = useRef(0);
 	const dragMovedRef = useRef(false);
 	const suppressClickRef = useRef(false);
@@ -304,9 +343,13 @@ export function MonthlySummary() {
 
 	const ChevronDownIcon = icons["chevron-down"];
 	const ChevronsUpDownIcon = icons["chevrons-up-down"];
-	const { stats, status } = useMonthlyStats();
+	const { stats, status } = useMonthlyStats(
+		sent?.map(({ id }) => id).join(" "),
+	);
 	const current = stats[monthIndex];
+	const known = status === "ready" ? current : undefined;
 	const failed = status === "error";
+	const { jobs, reload } = useDashboard();
 	const revealed = status === "loading" ? 0 : loadedCount;
 	const showActiveCue = isHovered || isDragging;
 
@@ -368,7 +411,7 @@ export function MonthlySummary() {
 	};
 
 	useEffect(() => {
-		const el = monthRef.current;
+		const el = monthButton;
 		if (!el) return;
 
 		const handleWheel = (event: WheelEvent) => {
@@ -399,7 +442,58 @@ export function MonthlySummary() {
 				window.clearTimeout(wheelResetTimerRef.current);
 			}
 		};
-	}, []);
+	}, [monthButton]);
+
+	// Never a zero here: that would be a false claim.
+	if (failed) {
+		return (
+			<div role="alert" className="flex flex-col items-start gap-3">
+				<p
+					className={cn(typeClass("display", size), "text-muted-foreground")}
+					style={{ fontVariationSettings: fontWeights.normal }}
+				>
+					<PersonFace className="relative -top-[0.07em] -my-[0.3em] inline-block size-[1.4em] align-middle text-blue-500" />{" "}
+					We couldn’t load{" "}
+					<span
+						className="text-foreground"
+						style={{ fontVariationSettings: fontWeights.bold }}
+					>
+						your numbers
+					</span>{" "}
+					this time.
+				</p>
+				{/* With Tsenta down, the picture below has the button for the whole page. */}
+				{!(jobs.status === "error" && jobs.unreachable) && (
+					<Button variant="secondary" size="compact" onClick={() => reload()}>
+						Try again
+					</Button>
+				)}
+			</div>
+		);
+	}
+
+	// Nothing to count yet, for someone who has just begun.
+	if (
+		status === "ready" &&
+		stats.every(({ applications }) => applications === 0)
+	) {
+		return (
+			<p
+				className={cn(typeClass("display", size), "text-muted-foreground")}
+				style={{ fontVariationSettings: fontWeights.normal }}
+			>
+				<PersonFace className="relative -top-[0.07em] -my-[0.3em] inline-block size-[1.4em] align-middle text-blue-500" />{" "}
+				You haven’t applied anywhere yet. Let’s find your{" "}
+				<span
+					className="text-foreground"
+					style={{ fontVariationSettings: fontWeights.bold }}
+				>
+					first one
+				</span>
+				.
+			</p>
+		);
+	}
 
 	return (
 		<p
@@ -412,7 +506,7 @@ export function MonthlySummary() {
 			)}
 			In{" "}
 			<button
-				ref={monthRef}
+				ref={setMonthButton}
 				type="button"
 				onPointerDown={handlePointerDown}
 				onClick={() => {
@@ -509,78 +603,59 @@ export function MonthlySummary() {
 			<span className="sr-only">you’ve</span>
 			<PersonFace className="relative -top-[0.07em] -my-[0.3em] inline-block size-[1.4em] align-middle text-blue-500" />
 			{" sent "}
-			<span
-				aria-hidden="true"
-				className="inline-flex align-middle text-[var(--surface-1)]"
-			>
-				<span className="relative z-30 flex size-[1.05em] items-center justify-center rounded-full bg-blue-500 ring-2 ring-[var(--surface-1)]">
-					<PurpleMark className="h-[62%] w-auto" />
-				</span>
-				<span className="relative z-20 -ml-[0.3em] flex size-[1.05em] items-center justify-center rounded-full bg-blue-500 ring-2 ring-[var(--surface-1)]">
-					<FlameMark className="h-[66%] w-auto" />
-				</span>
-				<span className="relative z-10 -ml-[0.3em] flex size-[1.05em] items-center justify-center rounded-full bg-blue-500 ring-2 ring-[var(--surface-1)]">
-					<NotionMark className="h-[68%] w-auto" />
-				</span>
-			</span>{" "}
+			{monthIndex === DEFAULT_MONTH_INDEX && companies.length > 0 && (
+				<>
+					<CompanyInitials names={companies} />{" "}
+				</>
+			)}
 			<MetricCountSlot
+				count={known?.applications}
 				ready={revealed >= 1}
 				delayMs={SHIMMER_DELAY_MS[0]}
 				reducedMotion={prefersReducedMotion ?? false}
 				className="text-blue-500"
 			>
-				{failed ? (
-					<UnknownCount />
-				) : (
-					<NumberFlow
-						value={current.applications}
-						format={COUNT_FORMAT}
-						className="text-blue-500 tabular-nums"
-						style={{ fontVariationSettings: fontWeights.semibold }}
-					/>
-				)}
+				<NumberFlow
+					value={current.applications}
+					className="text-blue-500 tabular-nums"
+					style={{ fontVariationSettings: fontWeights.semibold }}
+				/>
 			</MetricCountSlot>{" "}
-			applications, landing{" "}
+			{current.applications === 1 ? "application" : "applications"}, landing{" "}
 			<ResponseIcon className="inline-flex h-[0.95em] w-auto align-middle text-green-500" />{" "}
 			<MetricCountSlot
+				count={known?.responses}
 				ready={revealed >= 2}
 				delayMs={SHIMMER_DELAY_MS[1]}
 				reducedMotion={prefersReducedMotion ?? false}
 				className="text-green-500"
 			>
-				{failed ? (
-					<UnknownCount />
-				) : (
-					<MonthlyCount
-						stats={stats}
-						metric="responses"
-						value={current.responses}
-						y={reelY}
-						className="text-green-500"
-					/>
-				)}
+				<MonthlyCount
+					stats={stats}
+					metric="responses"
+					value={current.responses}
+					y={reelY}
+					className="text-green-500"
+				/>
 			</MetricCountSlot>{" "}
-			responses and{" "}
+			{current.responses === 1 ? "response" : "responses"} and{" "}
 			<InterviewsIcon className="inline-flex h-[1.05em] w-auto align-middle text-violet-500" />{" "}
 			<MetricCountSlot
+				count={known?.interviews}
 				ready={revealed >= 3}
 				delayMs={SHIMMER_DELAY_MS[2]}
 				reducedMotion={prefersReducedMotion ?? false}
 				className="text-violet-500"
 			>
-				{failed ? (
-					<UnknownCount />
-				) : (
-					<MonthlyCount
-						stats={stats}
-						metric="interviews"
-						value={current.interviews}
-						y={reelY}
-						className="text-violet-500"
-					/>
-				)}
+				<MonthlyCount
+					stats={stats}
+					metric="interviews"
+					value={current.interviews}
+					y={reelY}
+					className="text-violet-500"
+				/>
 			</MetricCountSlot>{" "}
-			interviews
+			{current.interviews === 1 ? "interview" : "interviews"}
 		</p>
 	);
 }

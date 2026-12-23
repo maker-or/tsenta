@@ -42,6 +42,8 @@ type AnyTool = ReadTool | ProfileTool | "set-apply-preferences" | ActingTool;
 type ActingTool =
 	| "apply-to-job"
 	| "approve-application"
+	| "regenerate-resume"
+	| "skip-optimization"
 	| "stop-applications"
 	| "submit-application-review";
 
@@ -163,7 +165,10 @@ async function liveConnection(ctx: ActionCtx, userId: Id<"users">) {
 	const connection = await ctx.runQuery(internal.store.getConnection, {
 		userId,
 	});
-	if (!connection) throw reconnect();
+	if (!connection) {
+		await ctx.runMutation(internal.store.signOutUnconnected, { userId });
+		throw reconnect();
+	}
 
 	const decrypt = (value: string, field: string) =>
 		decryptSecret(
@@ -260,9 +265,13 @@ export async function runApproved(
 	}: {
 		/**
 		 * The last thing before Tsenta is asked to act: throws if what they approved
-		 * is no longer what is there. Returns what they changed on the form.
+		 * is no longer what is there. Returns what they changed on the form, or what
+		 * they want changed in the resume.
 		 */
-		check?: () => Promise<{ edits?: Record<string, unknown> }>;
+		check?: () => Promise<{
+			edits?: Record<string, unknown>;
+			instructions?: string;
+		}>;
 		/** Called right before the one request that acts. */
 		onAct: () => void;
 	},
@@ -315,6 +324,17 @@ export async function runApproved(
 				...(Object.keys(edits).length > 0 && { edits }),
 			});
 		}
+		case "redo": {
+			const instructions = (await check?.())?.instructions;
+			// For this job only: `applyToFuture` would change their settings.
+			return await act("regenerate-resume", {
+				applicationId: target,
+				...(instructions && { instructions }),
+			});
+		}
+		case "original":
+			await check?.();
+			return await act("skip-optimization", { applicationId: target });
 		case "stop":
 			return await act("stop-applications", { applicationIds: [target] });
 	}

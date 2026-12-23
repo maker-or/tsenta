@@ -5,6 +5,7 @@ import {
 	FailureNote,
 	FormReview,
 	ResumeReview,
+	StopApplying,
 } from "@/components/application-review";
 import type { JobMatch } from "@/components/dashboard-data";
 import { TsentaMark } from "@/components/tsenta-logo";
@@ -14,12 +15,15 @@ import {
 	type ApplicationState,
 	type Applications,
 	canApply,
+	canStartAgain,
 	isWorking,
 	needsPerson,
 } from "@/components/use-applications";
 import { IconProvider } from "@/lib/icon-context";
 import { keylineIcons } from "@/lib/icons-keyline";
+import { typeClass, useSizeContext } from "@/lib/size-context";
 import { spring } from "@/lib/springs";
+import { openTsenta } from "@/lib/tsenta-site";
 import { cn } from "@/lib/utils";
 
 type StepId =
@@ -46,55 +50,113 @@ const STEPS: Record<StepId, readonly [string, string]> = {
 const STEP_MS = 2400;
 const SETTLE_EASE = [0.23, 1, 0.32, 1] as const;
 
-function buttonLabel(stage: ApplicationState["stage"]) {
-	if (canApply(stage)) return "Apply";
-	if (needsPerson(stage)) return "Review required";
+/** Where it is, in the words used everywhere. Null when they can just apply. */
+function statusOf({ stage, problem }: ApplicationState) {
+	if (stage === "none") return null;
+	if (stage === "skipped") return "Skipped";
+	if (needsPerson(stage)) return "Needs you";
 	if (isWorking(stage)) return "Applying";
 	if (stage === "sent") return "Applied";
-	return stage === "other" ? "In progress" : "Not sent";
+	if (stage === "other") return "In progress";
+	if (problem?.needsResume) return "Needs a resume";
+	if (problem?.picture === "closed") return "Closed";
+	if (problem?.picture === "unsupported") return "Not supported";
+	return problem?.picture === "coins" ? "Out of coins" : "Not sent";
 }
 
-export function ApplicationButton({
-	stage,
-	onClick,
+/** A status, which never looks like something to press. */
+export function ApplicationStatus({
+	state,
+	className,
+}: {
+	state: ApplicationState;
+	className?: string;
+}) {
+	const { size } = useSizeContext();
+	const { stage } = state;
+	const tint = needsPerson(stage)
+		? "text-orange-700 dark:text-orange-300"
+		: stage === "sent"
+			? "text-green-700 dark:text-green-300"
+			: "text-muted-foreground";
+	return (
+		<span
+			className={cn(
+				typeClass("body", size),
+				"whitespace-nowrap",
+				tint,
+				className,
+			)}
+		>
+			{statusOf(state)}
+		</span>
+	);
+}
+
+/** Where a job's application is, and the one thing to do about it, if any. */
+export function ApplicationAction({
+	state,
+	onPress,
+	onView,
 	fullWidth = false,
 	short = false,
 }: {
-	stage: ApplicationState["stage"];
-	onClick: () => void;
+	state: ApplicationState;
+	/** Applies, applies again, or goes to what needs them. */
+	onPress: () => void;
+	/** Shows how it is going, where there is a place for that. */
+	onView?: () => void;
 	fullWidth?: boolean;
 	/** Leaves room for the job beside it on a phone. */
 	short?: boolean;
 }) {
+	const { stage, problem } = state;
 	const fresh = canApply(stage);
-	const tint =
-		needsPerson(stage) || stage === "failed" || stage === "problem"
-			? "var(--color-orange-500)"
-			: "var(--color-green-500)";
+	const action = fresh
+		? "Apply"
+		: needsPerson(stage)
+			? "Continue"
+			: canStartAgain(state)
+				? problem?.needsResume
+					? "Continue"
+					: "Apply again"
+				: problem?.picture === "coins"
+					? "Upgrade"
+					: onView && "View application";
 	return (
-		<Button
-			variant="secondary"
-			size={fullWidth ? "default" : "compact"}
-			onClick={onClick}
-			style={
-				fresh
-					? undefined
-					: ({
-							color: `color-mix(in oklab, ${tint} 62%, var(--foreground))`,
-							borderColor: `color-mix(in oklab, ${tint} 35%, transparent)`,
-							"--tint": `color-mix(in oklab, ${tint} 16%, transparent)`,
-							"--tint-hover": `color-mix(in oklab, ${tint} 24%, transparent)`,
-						} as CSSProperties)
-			}
+		<div
 			className={cn(
-				"border",
-				fullWidth && "h-11 w-full rounded-full",
-				fresh &&
-					"border-border text-foreground [--tint:transparent] [--tint-hover:color-mix(in_oklab,var(--color-green-500)_16%,transparent)] hover:border-green-500/35 hover:text-[color:color-mix(in_oklab,var(--color-green-500)_62%,var(--foreground))] focus-visible:border-green-500/35 focus-visible:text-[color:color-mix(in_oklab,var(--color-green-500)_62%,var(--foreground))] focus-visible:[--tint:var(--tint-hover)]",
+				"flex items-center",
+				fullWidth ? "flex-col gap-3" : "gap-2.5",
 			)}
 		>
-			{short && needsPerson(stage) ? "Review" : buttonLabel(stage)}
-		</Button>
+			{!fresh && (
+				<ApplicationStatus
+					state={state}
+					// The button says enough when there is no room for both.
+					className={cn(short && action && "max-md:hidden")}
+				/>
+			)}
+			{action && (
+				<Button
+					variant="secondary"
+					size={fullWidth ? "default" : "compact"}
+					onClick={
+						action === "Upgrade"
+							? () => openTsenta("pricing")
+							: action === "View application"
+								? onView
+								: onPress
+					}
+					className={cn(
+						"border border-border text-foreground [--tint:transparent] [--tint-hover:color-mix(in_oklab,var(--color-green-500)_16%,transparent)] hover:border-green-500/35 hover:text-[color:color-mix(in_oklab,var(--color-green-500)_62%,var(--foreground))] focus-visible:border-green-500/35 focus-visible:text-[color:color-mix(in_oklab,var(--color-green-500)_62%,var(--foreground))] focus-visible:[--tint:var(--tint-hover)]",
+						fullWidth && "h-11 w-full rounded-full",
+					)}
+				>
+					{action}
+				</Button>
+			)}
+		</div>
 	);
 }
 
@@ -293,6 +355,14 @@ export function ApplicationTimeline({
 					})}
 				</div>
 			</IconProvider>
+			{application && (stage === "tailoring" || stage === "filling") && (
+				<div className="mt-4 -ml-3 flex flex-col items-start gap-2">
+					<StopApplying
+						applicationId={application.id}
+						applications={applications}
+					/>
+				</div>
+			)}
 			{waiting && (
 				<div className="mt-4">
 					{stage === "details" && <DetailsReview applications={applications} />}

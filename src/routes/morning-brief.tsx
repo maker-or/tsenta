@@ -3,7 +3,6 @@ import { useState } from "react";
 import scribbles from "@/assets/brief-scribbles.webp";
 import decemberTree from "@/assets/december-tree.svg";
 import { AppSidebar } from "@/components/app-sidebar";
-import { DashboardContext } from "@/components/dashboard-data";
 import { DecemberMark } from "@/components/december-marks";
 import { JobSearchComposer } from "@/components/job-search-composer";
 import { MonthlySummary } from "@/components/monthly-summary";
@@ -16,7 +15,9 @@ import {
 	DialogTrigger,
 } from "@/components/ui/dialog";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
+import { useApplications } from "@/components/use-applications";
 import { type IconName, useIcons } from "@/lib/icon-context";
+import { never, PretendBackend } from "@/showcase/pretend-backend";
 export const Route = createFileRoute("/morning-brief")({
 	head: () => ({
 		meta: [
@@ -27,6 +28,10 @@ export const Route = createFileRoute("/morning-brief")({
 	component: MorningBrief,
 });
 
+function BackdropSummary() {
+	return <MonthlySummary applications={useApplications()} />;
+}
+
 // Use the dashboard's loading state as scenery without starting a session.
 function HomeBackdrop() {
 	return (
@@ -35,26 +40,23 @@ function HomeBackdrop() {
 			className="fixed inset-0 overflow-hidden bg-surface-1 brightness-75 dark:brightness-100"
 		>
 			<div className="opacity-35 blur-[3px]">
-				<DashboardContext
-					value={{
-						jobs: { status: "loading" },
-						months: { status: "loading" },
-						firstName: { status: "loading" },
+				<PretendBackend
+					answers={{ list: never }}
+					dashboard={{
 						balance: { status: "loading" },
-						reload: () => {},
-						updateBalance: () => {},
+						firstName: { status: "loading" },
 					}}
 				>
 					<SidebarProvider>
 						<AppSidebar />
 						<SidebarInset className="bg-surface-1">
 							<div className="mx-auto grid w-full max-w-[640px] gap-12 px-6 pt-24">
-								<MonthlySummary />
+								<BackdropSummary />
 								<JobSearchComposer />
 							</div>
 						</SidebarInset>
 					</SidebarProvider>
-				</DashboardContext>
+				</PretendBackend>
 			</div>
 		</div>
 	);

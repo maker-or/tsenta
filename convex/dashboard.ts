@@ -1,14 +1,29 @@
 // Live reads from Tsenta for the dashboard. Nothing here is stored in Convex.
 import { ConvexError, v } from "convex/values";
 import { action } from "./_generated/server";
+import { decidedJobIds } from "./applications";
 import { requireUser } from "./auth";
-import { emptyJobsMessage, parseJobs, plainText, unexpected } from "./lib/jobs";
+import { appError } from "./lib/errors";
+import {
+	cantLoadJobs,
+	couldSearch,
+	emptyJobsMessage,
+	needsResume,
+	parseJobs,
+	plainText,
+	unexpected,
+} from "./lib/jobs";
 import { asNumber, asRecord, asRecords, asString } from "./lib/parse";
 import { defaultResume } from "./lib/resume";
 import { tsentaFor } from "./lib/tsenta";
 
 /** One part of the dashboard. A part that fails doesn't take the others down. */
-export type Section<T> = { ok: true; data: T } | { ok: false; message: string };
+export type Section<T> = { ok: true; data: T } | {
+			ok: false;
+			message: string;
+			/** Tsenta didn't answer. */
+			unreachable: boolean;
+	  };
 
 async function section<T>(load: () => Promise<T>): Promise<Section<T>> {
 	try {
@@ -17,10 +32,14 @@ async function section<T>(load: () => Promise<T>): Promise<Section<T>> {
 		if (error instanceof ConvexError) {
 			const { code, message } = error.data as { code: string; message: string };
 			if (code === "reconnect") throw error;
-			return { ok: false, message };
+			return { ok: false, message, unreachable: code === "unavailable" };
 		}
 		console.error(error);
-		return { ok: false, message: "This didn’t load. Try again." };
+		return {
+			ok: false,
+			message: "This didn’t load. Try again.",
+			unreachable: false,
+		};
 	}
 }
 
@@ -37,16 +56,91 @@ function lastTwelveMonths(now: Date): string[] {
 	);
 }
 
+// The tracker holds what Tsenta sent plus what the user added, with each
+// outcome. One read covers 6 months, so a year takes two.
+async function readMonths(callTool: Awaited<ReturnType<typeof tsentaFor>>) {
+	const keys = lastTwelveMonths(new Date());
+	const reads = await Promise.all([
+		callTool("list-tracked-applications", {
+			startDate: `${keys[0]}-01`,
+			endDate: lastDayOf(keys[5]),
+			countBy: "month",
+			limit: 1,
+		}),
+		callTool("list-tracked-applications", {
+			startDate: `${keys[6]}-01`,
+			countBy: "month",
+			limit: 1,
+		}),
+	]);
+	const totals = new Map(
+		keys.map((month) => [
+			month,
+			{ month, applications: 0, responses: 0, interviews: 0 },
+		]),
+	);
+	for (const read of reads) {
+		if (!Array.isArray(read.countsBy)) {
+			throw unexpected("list-tracked-applications", read);
+		}
+		for (const row of asRecords(read.countsBy)) {
+			const key = monthKey(row.period ?? row.month ?? row.key ?? row.start);
+			if (!key) throw unexpected("list-tracked-applications month", row);
+			const total = totals.get(key);
+			if (!total) continue;
+			const counts = asRecord(row.counts) ?? row;
+			const count = (status: string) =>
+				asNumber(counts[status]) ??
+				asNumber(counts[status.toLowerCase()]) ??
+				0;
+			const interviews = count("INTERVIEWING") + count("OFFER");
+			const responses = interviews + count("REJECTED");
+			total.interviews += interviews;
+			total.responses += responses;
+			total.applications += responses + count("APPLIED") + count("GHOSTED");
+		}
+	}
+	return [...totals.values()];
+}
+
 export const load = action({
 	args: { sessionToken: v.string() },
 	handler: async (ctx, { sessionToken }) => {
-		const callTool = await tsentaFor(ctx, await requireUser(ctx, sessionToken));
+		const userId = await requireUser(ctx, sessionToken);
+		const callTool = await tsentaFor(ctx, userId);
 
+		// Only jobs they haven't decided on: not applied to, and not passed.
 		const jobs = section(async () => {
-			const result = await callTool("get-job-recommendations", { limit: 20 });
+			const decided = await decidedJobIds(ctx, userId, callTool);
+			const result = await callTool("get-job-recommendations", {
+				limit: 20,
+				...(decided.length > 0 && { excludeJobIds: decided }),
+			});
+			// No jobs for this reason isn't the same as having none to show.
+			if (cantLoadJobs(result)) {
+				throw appError("tsenta", "Tsenta can’t load matches right now.");
+			}
+			const found = parseJobs(result);
+			// Never rely on Tsenta alone for this.
+			const items = found.filter((job) => !decided.includes(job.id));
+			// Tsenta gives the same reason for no matches at all as for none but the
+			// ones left out. So with nothing to show, it is asked without leaving any out.
+			const allDecided =
+				!items.length &&
+				decided.length > 0 &&
+				couldSearch(result) &&
+				(found.length > 0 ||
+					// Not knowing only changes the words, so it isn't an error.
+					(await callTool("get-job-recommendations", { limit: 1 }).then(
+						(all) => asRecords(all.jobs).length > 0,
+						() => false,
+					)));
 			return {
-				items: parseJobs(result),
+				items,
 				emptyMessage: emptyJobsMessage(result) ?? "No new matches this week.",
+				needsResume: needsResume(result),
+				/** There were matches, and they have decided on all of them. */
+				allDecided,
 			};
 		});
 
@@ -58,52 +152,7 @@ export const load = action({
 			return total;
 		});
 
-		// The tracker holds what Tsenta sent plus what the user added, with each
-		// outcome. One read covers 6 months, so a year takes two.
-		const months = section(async () => {
-			const keys = lastTwelveMonths(new Date());
-			const reads = await Promise.all([
-				callTool("list-tracked-applications", {
-					startDate: `${keys[0]}-01`,
-					endDate: lastDayOf(keys[5]),
-					countBy: "month",
-					limit: 1,
-				}),
-				callTool("list-tracked-applications", {
-					startDate: `${keys[6]}-01`,
-					countBy: "month",
-					limit: 1,
-				}),
-			]);
-			const totals = new Map(
-				keys.map((month) => [
-					month,
-					{ month, applications: 0, responses: 0, interviews: 0 },
-				]),
-			);
-			for (const read of reads) {
-				if (!Array.isArray(read.countsBy)) {
-					throw unexpected("list-tracked-applications", read);
-				}
-				for (const row of asRecords(read.countsBy)) {
-					const key = monthKey(row.period ?? row.month ?? row.key ?? row.start);
-					if (!key) throw unexpected("list-tracked-applications month", row);
-					const total = totals.get(key);
-					if (!total) continue;
-					const counts = asRecord(row.counts) ?? row;
-					const count = (status: string) =>
-						asNumber(counts[status]) ??
-						asNumber(counts[status.toLowerCase()]) ??
-						0;
-					const interviews = count("INTERVIEWING") + count("OFFER");
-					const responses = interviews + count("REJECTED");
-					total.interviews += interviews;
-					total.responses += responses;
-					total.applications += responses + count("APPLIED") + count("GHOSTED");
-				}
-			}
-			return [...totals.values()];
-		});
+		const months = section(() => readMonths(callTool));
 
 		// What to call the person, from their default resume. The resume holds far
 		// more than that, so only the first name leaves this function. A greeting
@@ -125,6 +174,15 @@ export const load = action({
 			months: monthsResult,
 			firstName: firstNameResult,
 		};
+	},
+});
+
+/** Just the counts, after something was sent. */
+export const months = action({
+	args: { sessionToken: v.string() },
+	handler: async (ctx, { sessionToken }) => {
+		const userId = await requireUser(ctx, sessionToken);
+		return await readMonths(await tsentaFor(ctx, userId));
 	},
 });
 

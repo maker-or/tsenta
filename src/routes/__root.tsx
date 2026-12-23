@@ -32,12 +32,11 @@ export const Route = createRootRoute({
 				content: "#171717",
 			},
 			{
-				title: "tsenta — visual exploration",
+				title: "Tsenta",
 			},
 			{
 				name: "description",
-				content:
-					"A visual exploration dashboard built entirely with Fluid Functionalism components.",
+				content: "Find jobs, see why they fit, and apply with your approval.",
 			},
 		],
 		links: [

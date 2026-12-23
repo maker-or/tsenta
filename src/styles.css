@@ -63,6 +63,7 @@
 @theme {
 	--animate-mochi-dot: mochi-dot 1.6s ease-in-out infinite;
 	--animate-mochi-dot-color: mochi-dot-color 1.6s ease-in-out infinite;
+	--animate-mochi-swing: mochi-swing 2.4s ease-in-out infinite;
 	--animate-mochi-puff: mochi-puff 2.4s ease-in-out infinite alternate;
 
 	@keyframes mochi-dot {
@@ -84,6 +85,15 @@
 		}
 		25% {
 			opacity: 1;
+		}
+	}
+	@keyframes mochi-swing {
+		0%,
+		100% {
+			transform: rotate(-5deg);
+		}
+		50% {
+			transform: rotate(5deg);
 		}
 	}
 	@keyframes mochi-puff {
@@ -1106,6 +1116,23 @@
 .application-step:not(:last-child) > div > div {
   min-height: 52px;
 }
+/* The logo's candy stripes, climbing by one gap and starting over (`CandyMark`). */
+@keyframes candy-stripes {
+  to {
+    transform: translateY(-4.4px);
+  }
+}
+
+.candy-stripes {
+  animation: candy-stripes 1.1s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .candy-stripes {
+    animation: none;
+  }
+}
+
 /* Right-to-left monochrome highlight sweep timed to one step, arriving into the left spinner. */
 @keyframes activity-shimmer-rtl {
   from {

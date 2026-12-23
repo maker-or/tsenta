@@ -83,7 +83,7 @@ Pick the component that fits the answer:
 - email, phone, link: exactly those. link is for LinkedIn, GitHub or a portfolio.
 - number: an exact count, with + and - buttons. Years of experience, notice period in days.
 - money: an hourly rate or another amount. Put the currency and period in unit.
-- a yearly salary, current or expected: number with unit "LPA", min 0 and max 999, so 12 clearly means ₹12 lakh a year.
+- a yearly salary, current or expected: for jobs in India, number with unit "LPA", min 0 and max 999, so 12 clearly means ₹12 lakh a year. Anywhere else, money with its currency, like unit "USD per year".
 - slider: a rough amount in a known range, when exact doesn't matter. Miles they'd commute, percent of travel.
 - yes_no: a question that needs a clear yes or no. Work authorization, visa sponsorship, relocation. Nothing is chosen for them.
 - switch: a preference that is fine to leave off. Only remote jobs. Never for facts or legal questions.

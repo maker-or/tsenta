@@ -12,6 +12,7 @@ import type * as agent from "../agent.js";
 import type * as applications from "../applications.js";
 import type * as approvals from "../approvals.js";
 import type * as auth from "../auth.js";
+import type * as chats from "../chats.js";
 import type * as dashboard from "../dashboard.js";
 import type * as http from "../http.js";
 import type * as lib_crypto from "../lib/crypto.js";
@@ -26,6 +27,7 @@ import type * as lib_sandbox_access from "../lib/sandbox/access.js";
 import type * as lib_sandbox_data from "../lib/sandbox/data.js";
 import type * as lib_sandbox_tools from "../lib/sandbox/tools.js";
 import type * as lib_tsenta from "../lib/tsenta.js";
+import type * as passes from "../passes.js";
 import type * as sandbox from "../sandbox.js";
 import type * as store from "../store.js";
 
@@ -40,6 +42,7 @@ declare const fullApi: ApiFromModules<{
   applications: typeof applications;
   approvals: typeof approvals;
   auth: typeof auth;
+  chats: typeof chats;
   dashboard: typeof dashboard;
   http: typeof http;
   "lib/crypto": typeof lib_crypto;
@@ -54,6 +57,7 @@ declare const fullApi: ApiFromModules<{
   "lib/sandbox/data": typeof lib_sandbox_data;
   "lib/sandbox/tools": typeof lib_sandbox_tools;
   "lib/tsenta": typeof lib_tsenta;
+  passes: typeof passes;
   sandbox: typeof sandbox;
   store: typeof store;
 }>;

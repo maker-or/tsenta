@@ -5,7 +5,7 @@ import { caller, convex, load } from "../lib/convex";
 
 export default defineTool({
 	description:
-		"Read one job posting in full: description, pay, requirements and sponsorship. Use it before explaining a job or how well it fits.",
+		"Read one job posting in full: description, pay, requirements and sponsorship. application says where their own application to it is and which button comes next; null means they haven't applied. Use it before explaining a job or how well it fits.",
 	label: { start: () => "Reading the posting" },
 	inputSchema: z.object({
 		jobId: z

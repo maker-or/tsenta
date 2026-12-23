@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
-import { FailureNote } from "@/components/application-review";
+import { StopApplying } from "@/components/application-review";
 import { ApplicationSteps } from "@/components/application-steps";
-import { ApplicationButton } from "@/components/application-timeline";
+import { ApplicationAction } from "@/components/application-timeline";
+import type { Waiting } from "@/components/cant-reach-tsenta";
 import { ChatRow, ChatText, OWN_HOVER } from "@/components/chat-row";
 import type { JobMatch } from "@/components/dashboard-data";
 import { jobSubtitle, MatchLogo } from "@/components/job-detail-panel";
@@ -20,6 +21,7 @@ import {
 	type ApplicationState,
 	type Applications,
 	canApply,
+	canStartAgain,
 	isWorking,
 	needsPerson,
 } from "@/components/use-applications";
@@ -30,8 +32,6 @@ import { cn } from "@/lib/utils";
 type Stage = ApplicationState["stage"];
 
 const SHOWN_JOBS = 5;
-/** The most applications the server lists. */
-const LIST_LIMIT = 100;
 /** The longest a question waits for Mochi to finish a sentence. */
 const HOLD_MS = 5_000;
 
@@ -55,6 +55,7 @@ export function useChatApplications({
 	messageCount,
 	replying,
 	onApply,
+	onFindSimilar,
 }: {
 	applications: Applications;
 	/** Every job this chat has shown. */
@@ -69,6 +70,7 @@ export function useChatApplications({
 	replying: boolean;
 	/** Tells Mochi which job they pressed Apply on. */
 	onApply: (job: JobMatch) => void;
+	onFindSimilar: (job: JobMatch) => void;
 }) {
 	const { stateOf, begin, select, open, showTimeline, selectedMatchId } =
 		applications;
@@ -141,14 +143,25 @@ export function useChatApplications({
 
 	const chat: Applications = {
 		...applications,
+		findSimilar(job) {
+			// On a phone the panel would cover the answer.
+			select(null);
+			onFindSimilar(job);
+		},
+		view(id: string) {
+			// This chat may say it already, further up.
+			if (pressed.has(id) || placed[id] !== undefined) goTo(id);
+			else chat.open(id);
+		},
 		open(id: string) {
 			setOpened(stateOf(id).stage);
 			open(id);
 		},
 		apply(id: string) {
-			const { stage } = stateOf(id);
+			const state = stateOf(id);
+			const { stage } = state;
 			const job = jobs.get(id);
-			if (canApply(stage) && job) {
+			if ((canApply(stage) || canStartAgain(state)) && job) {
 				// The press is the person's yes. The message is only for Mochi.
 				void begin([id]);
 				select(null);
@@ -157,12 +170,6 @@ export function useChatApplications({
 				chat.open(id);
 			} else if (needsPerson(stage)) {
 				goTo(stage === "details" && asker ? asker : id);
-			} else if (stage === "failed" || stage === "problem") {
-				// One from before this chat has no place in it to show why yet.
-				if (turnOf(id) < 0 && messageCount !== undefined) {
-					setPlaced((old) => ({ ...old, [id]: messageCount }));
-				}
-				window.setTimeout(() => goTo(id));
 			} else {
 				select(id);
 			}
@@ -175,17 +182,23 @@ export function useChatApplications({
 		if (rows === null) {
 			return listError && <LoadError message={listError} onRetry={refresh} />;
 		}
-		// A full list may have left out an older one that did go through.
-		if (rows.length >= LIST_LIMIT) return null;
 		return (
-			<FailureNote
-				job={job}
-				problem={{
-					message: `Nothing was sent to ${job.companyName}.`,
-					canRetry: true,
-				}}
-				applications={chat}
-			/>
+			<>
+				<ChatText from="mochi">
+					{applications.setAside.includes(job.id) ||
+					stateOf(job.id).stage === "skipped"
+						? `Okay, I’ve skipped ${nameOf(job)} for now. Want to pick it back up?`
+						: `I haven’t applied to ${nameOf(job)} yet. Want to pick it back up?`}
+				</ChatText>
+				<Button
+					variant="secondary"
+					size="compact"
+					className="self-start"
+					onClick={() => begin([job.id])}
+				>
+					Continue applying
+				</Button>
+			</>
 		);
 	}
 
@@ -203,11 +216,28 @@ export function useChatApplications({
 				(stage === "form" || !isHeld(job.id, stage)) &&
 				(stage !== "details" || job.id === asker),
 		);
+		const working = shown.filter(({ state }) => isWorking(state.stage));
+		// Until it has started there is nothing in the list to check.
+		const starting = working.some(({ state }) => state.stage === "starting");
+		const waiting: Waiting | null = working.length
+			? {
+					key: `${working.map(({ job, state }) => keyOf(job.id, state.stage)).join(" ")}:${applications.answers}`,
+					onCheck: starting ? undefined : applications.refresh,
+				}
+			: null;
+		const stoppable = working.flatMap(({ state: { stage, application } }) =>
+			(stage === "tailoring" || stage === "filling") && application
+				? [application.id]
+				: [],
+		);
 		return {
-			thinking: shown.some(
-				({ job, state: { stage } }) =>
-					isWorking(stage) || isHeld(job.id, stage),
-			),
+			waiting,
+			stop: stoppable.map((id) => (
+				<StopApplying key={id} applicationId={id} applications={applications} />
+			)),
+			thinking:
+				working.length > 0 ||
+				shown.some(({ job, state: { stage } }) => isHeld(job.id, stage)),
 			steps:
 				visible.length > 0
 					? visible.map(({ job, state }) => (
@@ -250,7 +280,10 @@ export function useChatApplications({
 					state.stage === "problem" ||
 					(state.stage === "starting" &&
 						(!state.application || state.application.stage === "skipped")),
-				notStarted: state.stage === "none" && job ? notStarted(job) : null,
+				notStarted:
+					(state.stage === "none" || state.stage === "skipped") && job
+						? notStarted(job)
+						: null,
 			};
 		},
 		/** Rows for applications that were started somewhere else. */
@@ -259,14 +292,27 @@ export function useChatApplications({
 				(id) => !pressed.has(id),
 			);
 			return ids.map((id) => {
-				const { steps, thinking } = stepsAt([id]);
+				const { steps, thinking, waiting, stop } = stepsAt([id]);
 				const { stage } = stateOf(id);
+				const job = jobs.get(id);
+				if (job && stage === "none" && applications.setAside.includes(id)) {
+					return (
+						<MessageScrollerItem key={id}>
+							<ChatRow from="mochi">{notStarted(job)}</ChatRow>
+						</MessageScrollerItem>
+					);
+				}
 				// No message above says which job this is about.
 				const failed =
-					stage === "failed" || stage === "problem" ? jobs.get(id) : undefined;
+					stage === "failed" || stage === "problem" ? job : undefined;
 				return steps || thinking ? (
 					<MessageScrollerItem key={id}>
-						<ChatRow from="mochi" thinking={thinking}>
+						<ChatRow
+							from="mochi"
+							thinking={thinking}
+							waiting={waiting}
+							aside={stop}
+						>
 							{failed && (
 								<ChatText from="mochi">
 									About {jobName(failed, jobs.values())}:
@@ -311,7 +357,7 @@ export function ApplyCards({
 	applications: Applications;
 }) {
 	const { size } = useSizeContext();
-	const { selectedMatchId, select, apply, stateOf } = applications;
+	const { selectedMatchId, select, apply, view, stateOf } = applications;
 	const [showAll, setShowAll] = useState(false);
 	return (
 		<div className="flex flex-col gap-2">
@@ -326,17 +372,29 @@ export function ApplyCards({
 					>
 						<MatchLogo job={job} />
 						<CardHeader>
-							<CardTitle>{job.title}</CardTitle>
-							<CardDescription className={typeClass("body", size)}>
+							<CardTitle className="min-w-0 max-w-full whitespace-nowrap">
+								{job.title}
+							</CardTitle>
+							<CardDescription
+								className={cn(typeClass("body", size), "truncate")}
+							>
 								{jobSubtitle(job)}
 							</CardDescription>
 						</CardHeader>
 						<CardFooter>
-							<ApplicationButton
-								short
-								stage={stateOf(job.id).stage}
-								onClick={() => apply(job.id)}
-							/>
+							{/* Not before it is known which ones they applied to. */}
+							{applications.rows && (
+								<ApplicationAction
+									short
+									state={stateOf(job.id)}
+									onPress={() => apply(job.id)}
+									onView={
+										view && stateOf(job.id).problem?.picture
+											? () => view(job.id)
+											: undefined
+									}
+								/>
+							)}
 						</CardFooter>
 					</Card>
 				))}

@@ -128,6 +128,16 @@ async function deleteConnection(ctx: MutationCtx, userId: Id<"users">) {
 	if (connection) await ctx.db.delete("connections", connection._id);
 }
 
+async function deleteSessions(ctx: MutationCtx, userId: Id<"users">) {
+	const sessions = await ctx.db
+		.query("sessions")
+		.withIndex("by_user", (q) => q.eq("userId", userId))
+		.take(500);
+	for (const session of sessions) {
+		await ctx.db.delete("sessions", session._id);
+	}
+}
+
 /** Close one session. The last one to close takes the Tsenta tokens with it. */
 export async function endSession(ctx: MutationCtx, id: Id<"sessions">) {
 	const session = await ctx.db.get("sessions", id);
@@ -157,13 +167,20 @@ export const disconnect = internalMutation({
 	handler: async (ctx, { connectionId, refreshTokenEncrypted }) => {
 		const connection = await ctx.db.get("connections", connectionId);
 		if (connection?.refreshTokenEncrypted !== refreshTokenEncrypted) return;
-		const sessions = await ctx.db
-			.query("sessions")
-			.withIndex("by_user", (q) => q.eq("userId", connection.userId))
-			.take(500);
-		for (const session of sessions) {
-			await ctx.db.delete("sessions", session._id);
-		}
+		await deleteSessions(ctx, connection.userId);
 		await ctx.db.delete("connections", connection._id);
+	},
+});
+
+/** Signed in here with no Tsenta account behind it: only signing in again helps. */
+export const signOutUnconnected = internalMutation({
+	args: { userId: v.id("users") },
+	handler: async (ctx, { userId }) => {
+		const connection = await ctx.db
+			.query("connections")
+			.withIndex("by_user", (q) => q.eq("userId", userId))
+			.unique();
+		// They may have just signed in again.
+		if (!connection) await deleteSessions(ctx, userId);
 	},
 });

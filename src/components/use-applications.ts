@@ -1,28 +1,53 @@
-import { useAction } from "convex/react";
+import { useAction, useMutation } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { showUndoToast } from "@/components/app-toaster";
 import { type JobMatch, useDashboard } from "@/components/dashboard-data";
 import { errorCode, errorMessage, useSession } from "@/components/session";
 import type { FormAnswer } from "@/lib/inline-form";
+import { keep, readKept } from "@/lib/kept";
 import { api } from "../../convex/_generated/api";
 
 export type Application = FunctionReturnType<
 	typeof api.applications.list
->[number];
+>["applications"][number];
+type Refused = FunctionReturnType<typeof api.applications.list>["refused"];
 export type FormDraft = Record<string, FormAnswer | undefined>;
 type Details = FunctionReturnType<typeof api.applications.missingDetails>;
 
 type Problem = {
-	/** When "This didn't start" would say too much. */
-	title?: string;
 	message: string;
 	/** Trying again could work. It can't for a closed posting, say. */
 	canRetry: boolean;
+	/** Tsenta didn't answer, so nobody knows. */
+	unreachable?: boolean;
+	/** Trying again won't help, and there is a picture that says why. */
+	picture?: "closed" | "unsupported" | "coins";
+	/** They have no resume on Tsenta yet. */
+	needsResume?: "yes" | "still";
+};
+
+const PICTURES: Record<string, Problem["picture"]> = {
+	job_closed: "closed",
+	site_unsupported: "unsupported",
+	out_of_coins: "coins",
 };
 
 const problemOf = (error: unknown): Problem => ({
 	message: errorMessage(error),
 	canRetry: errorCode(error) !== "refused",
+	unreachable: errorCode(error) === "unavailable",
+	picture: PICTURES[errorCode(error) ?? ""],
+	needsResume: errorCode(error) === "no_resume" ? "yes" : undefined,
+});
+
+/** An application as a state, with why it can never work when Tsenta said so. */
+export const stateOfRow = (application: Application): ApplicationState => ({
+	stage: application.stage,
+	application,
+	...(application.never && {
+		problem: { message: "", canRetry: false, picture: application.never },
+	}),
 });
 
 /** Where one job's application is, including the parts Tsenta doesn't see. */
@@ -52,6 +77,11 @@ export const needsPerson = (stage: ApplicationState["stage"]) =>
 export const canApply = (stage: ApplicationState["stage"]) =>
 	stage === "none" || stage === "skipped";
 
+/** It didn't work out, and another try could. */
+export const canStartAgain = ({ stage, problem }: ApplicationState) =>
+	!problem?.picture &&
+	(stage === "failed" || (stage === "problem" && problem?.canRetry === true));
+
 const FAST_MS = 3_000;
 const SLOW_MS = 10_000;
 /** How long to keep asking quickly before settling into a slower pace. */
@@ -59,6 +89,34 @@ const FAST_CHECKS = 40;
 /** How often to look for an application that has just been started. */
 const START_CHECKS = 5;
 const START_CHECK_MS = 2_000;
+const DRAFTS = "drafts";
+
+/** An answer they cleared is undefined, which JSON would leave out: the first answer
+ * would then come back. So it is kept as null. */
+function keepDrafts(drafts: Record<string, FormDraft>) {
+	keep(
+		DRAFTS,
+		mapAnswers(drafts, (answer) => answer ?? null),
+	);
+}
+const readDrafts = (): Record<string, FormDraft> =>
+	mapAnswers(
+		readKept<Record<string, Record<string, FormAnswer | null>>>(DRAFTS) ?? {},
+		(answer) => answer ?? undefined,
+	);
+function mapAnswers<From, To>(
+	drafts: Record<string, Record<string, From>>,
+	change: (answer: From) => To,
+): Record<string, Record<string, To>> {
+	return Object.fromEntries(
+		Object.entries(drafts).map(([id, draft]) => [
+			id,
+			Object.fromEntries(
+				Object.entries(draft).map(([label, answer]) => [label, change(answer)]),
+			),
+		]),
+	);
+}
 
 /** The person's applications, and the buttons that move them along. */
 export function useApplications() {
@@ -69,9 +127,13 @@ export function useApplications() {
 	const loadDetails = useAction(api.applications.missingDetails);
 	const saveAnswers = useAction(api.applications.saveDetails);
 	const startOne = useAction(api.applications.start);
+	const savePass = useMutation(api.passes.set);
 
 	const [rows, setRows] = useState<Application[] | null>(null);
+	const [refused, setRefused] = useState<Refused>([]);
 	const [listError, setListError] = useState<string | null>(null);
+	/** Goes up each time the list loads: Tsenta is there. */
+	const [answers, setAnswers] = useState(0);
 	const [starting, setStarting] = useState<string[]>([]);
 	const [problems, setProblems] = useState<Record<string, Problem>>({});
 	// Jobs held back until the questions are answered, and how many sets there were.
@@ -87,10 +149,18 @@ export function useApplications() {
 	const [details, setDetails] = useState<(Details & { total: number }) | null>(
 		null,
 	);
+	/** Jobs they pressed Apply on, then said "Not now" to the questions. */
+	const [setAside, setSetAside] = useState<string[]>([]);
 	const [selectedMatchId, setSelectedMatchId] = useState<string | null>(null);
 	const [showTimeline, setShowTimeline] = useState(false);
 	const [passed, setPassed] = useState<string[]>([]);
-	const [drafts, setDrafts] = useState<Record<string, FormDraft>>({});
+	// The components page has no token, and keeps nothing.
+	const [drafts, setDrafts] = useState<Record<string, FormDraft>>(() =>
+		token ? readDrafts() : {},
+	);
+	useEffect(() => {
+		if (token) keepDrafts(drafts);
+	}, [drafts, token]);
 
 	const latest = useRef(0);
 	const checks = useRef(0);
@@ -103,9 +173,24 @@ export function useApplications() {
 				const next = await loadList({ sessionToken: token });
 				// One asked for since then knows better.
 				if (request !== latest.current) return newest.current;
-				setRows(next);
+				setRows(next.applications);
+				setRefused(next.refused);
 				setListError(null);
-				return next;
+				setAnswers((count) => count + 1);
+				// What was sent, skipped or failed has no unsent answers.
+				setDrafts((all) => {
+					const over = next.applications.filter(
+						({ id, stage }) =>
+							id in all && ["sent", "failed", "skipped"].includes(stage),
+					);
+					if (!over.length) return all;
+					return Object.fromEntries(
+						Object.entries(all).filter(
+							([id]) => !over.some((row) => row.id === id),
+						),
+					);
+				});
+				return next.applications;
 			} catch (error) {
 				if (request !== latest.current) return newest.current;
 				// Keeps the last good list. A new array lets the next check be planned.
@@ -125,6 +210,13 @@ export function useApplications() {
 			newest.current = null;
 		};
 	}, [refresh]);
+
+	// Until the first list is there no job has a button, so it keeps trying.
+	useEffect(() => {
+		if (rows || !listError) return;
+		const timer = window.setInterval(() => void refresh(), SLOW_MS);
+		return () => window.clearInterval(timer);
+	}, [rows, listError, refresh]);
 
 	// Tsenta can't tell the app when something moves, so it asks while any does.
 	useEffect(() => {
@@ -158,17 +250,20 @@ export function useApplications() {
 		.map((row) => row.id)
 		.join();
 	const lastSpent = useRef<string | undefined>(undefined);
-	useEffect(() => {
-		const before = lastSpent.current;
-		lastSpent.current = spent;
-		if (before === undefined || before === spent) return;
+	const refreshBalance = useCallback(() => {
 		loadBalance({ sessionToken: token })
 			.then((balance) => {
 				if (balance !== null) updateBalance(balance);
 			})
 			// The next change asks again.
 			.catch(() => {});
-	}, [spent, loadBalance, token, updateBalance]);
+	}, [loadBalance, token, updateBalance]);
+	useEffect(() => {
+		const before = lastSpent.current;
+		lastSpent.current = spent;
+		if (before === undefined || before === spent) return;
+		refreshBalance();
+	}, [spent, refreshBalance]);
 
 	function stateOf(jobId: string): ApplicationState {
 		const application = rows?.find((row) => row.jobId === jobId);
@@ -181,7 +276,16 @@ export function useApplications() {
 		if (problems[jobId] && !live) {
 			return { stage: "problem", problem: problems[jobId] };
 		}
-		return application ? { stage: application.stage, application } : NONE;
+		if (live) return stateOfRow(application);
+		// Refused before there was an application, so only the app remembers.
+		const reason = refused.find((item) => item.jobId === jobId)?.reason;
+		if (reason) {
+			return {
+				stage: "problem",
+				problem: { message: "", canRetry: false, picture: reason },
+			};
+		}
+		return application ? stateOfRow(application) : NONE;
 	}
 
 	async function startAll(ids: string[]) {
@@ -216,8 +320,7 @@ export function useApplications() {
 		if (unseen.length) {
 			// Trying again is safe: the server starts a job only once.
 			const problem = {
-				title: "We couldn’t check this one",
-				message: "It may have started. Nothing was sent to the employer.",
+				message: "Something went wrong",
 				canRetry: true,
 			};
 			setProblems((all) => ({
@@ -226,6 +329,8 @@ export function useApplications() {
 			}));
 		}
 		setStarting((all) => all.filter((id) => !ids.includes(id)));
+		// The first list may have come after a coin was already used.
+		refreshBalance();
 	}
 
 	/** Start these jobs, or first ask for what is missing. */
@@ -235,6 +340,8 @@ export function useApplications() {
 			return canApply(stage) || stage === "failed" || stage === "problem";
 		});
 		if (!jobs.length) return;
+		const hadNoResume = jobs.some((id) => problems[id]?.needsResume);
+		setSetAside((all) => all.filter((id) => !jobs.includes(id)));
 		setProblems((all) =>
 			Object.fromEntries(
 				Object.entries(all).filter(([id]) => !jobs.includes(id)),
@@ -260,6 +367,7 @@ export function useApplications() {
 			}
 		} catch (error) {
 			const problem = problemOf(error);
+			if (problem.needsResume && hadNoResume) problem.needsResume = "still";
 			setProblems((all) => ({
 				...all,
 				...Object.fromEntries(jobs.map((id) => [id, problem])),
@@ -282,6 +390,11 @@ export function useApplications() {
 			answers,
 		});
 		saves.current++;
+		await checkDetails();
+	}
+
+	/** Look at what is still missing, and start once nothing is. Throws if it fails. */
+	async function checkDetails() {
 		const missing = await loadDetails({ sessionToken: token });
 		if (missing.groups.length || missing.unknown.length) {
 			setDetails((old) => ({
@@ -301,6 +414,12 @@ export function useApplications() {
 		setDetails(null);
 	}
 
+	/** "Not now": nothing went wrong, so the jobs can just be applied to again. */
+	function putAside() {
+		setSetAside((all) => [...new Set([...all, ...heldNow.current])]);
+		dropDetails();
+	}
+
 	function select(id: string | null) {
 		setSelectedMatchId(id);
 		setShowTimeline(false);
@@ -314,19 +433,23 @@ export function useApplications() {
 	return {
 		rows,
 		listError,
+		answers,
 		refresh,
 		stateOf,
 		begin,
 		details,
 		answerDetails,
-		dropDetails,
+		checkDetails,
+		putAside,
+		setAside,
 		selectedMatchId,
 		showTimeline,
 		select,
 		open,
 		/** The button on a job: apply, or go to where it got to. */
 		apply(id: string) {
-			if (canApply(stateOf(id).stage)) void begin([id]);
+			const state = stateOf(id);
+			if (canApply(state.stage) || canStartAgain(state)) void begin([id]);
 			open(id);
 		},
 		applyAll(ids: string[]) {
@@ -339,14 +462,39 @@ export function useApplications() {
 			setDrafts((all) => ({ ...all, [applicationId]: draft }));
 		},
 		passed,
-		pass(id: string) {
+		/** Never suggests it again, unless they take it back. */
+		pass({ id, title }: JobMatch, onUndo?: () => void) {
+			const takeBack = () => {
+				setPassed((all) => all.filter((other) => other !== id));
+				onUndo?.();
+			};
 			setPassed((all) => [...all, id]);
 			if (selectedMatchId === id) select(null);
+			// Unsaved, it would come back after a reload, so it comes back now.
+			savePass({ sessionToken: token, jobId: id, passed: true }).catch(
+				takeBack,
+			);
+			const undo = () => {
+				takeBack();
+				savePass({ sessionToken: token, jobId: id, passed: false }).catch(
+					() => {
+						// It is still passed on, so it shouldn't look as if it came back.
+						setPassed((all) => [...all, id]);
+						showUndoToast(`Couldn’t bring back ${title}`, undo, "Try again");
+					},
+				);
+			};
+			showUndoToast(`Passed on ${title}`, undo);
 		},
 	};
 }
 
-export type Applications = ReturnType<typeof useApplications>;
+export type Applications = ReturnType<typeof useApplications> & {
+	/** Asks Mochi for jobs like this one, in the chat they are in. */
+	findSimilar?: (job: JobMatch) => void;
+	/** Shows why they can't apply to it, where the chat says so. */
+	view?: (id: string) => void;
+};
 
 /** An applied-to job that is no longer among the matches: only its names are known. */
 export function jobFromApplication(

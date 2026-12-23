@@ -29,7 +29,6 @@ interface SlotOption {
 	label: string;
 	slot: SlotKey;
 	description: string;
-	matchCount: number;
 }
 
 interface ActiveMention {
@@ -45,35 +44,30 @@ const SLOT_OPTIONS: readonly SlotOption[] = [
 		label: "Product Designer",
 		slot: "role",
 		description: "End-to-end UX, flows & prototyping",
-		matchCount: 22,
 	},
 	{
 		value: "role:senior-visual-designer",
 		label: "Senior Visual Designer",
 		slot: "role",
 		description: "Brand, systems & visual craft",
-		matchCount: 14,
 	},
 	{
 		value: "role:design-engineer",
 		label: "Design Engineer",
 		slot: "role",
 		description: "UI architecture, motion & React",
-		matchCount: 9,
 	},
 	{
 		value: "role:staff-frontend-engineer",
 		label: "Staff Frontend Engineer",
 		slot: "role",
 		description: "Core product UI & design systems",
-		matchCount: 11,
 	},
 	{
 		value: "role:product-manager",
 		label: "Product Manager",
 		slot: "role",
 		description: "Strategy, discovery & roadmaps",
-		matchCount: 16,
 	},
 	// location
 	{
@@ -81,35 +75,30 @@ const SLOT_OPTIONS: readonly SlotOption[] = [
 		label: "Remote",
 		slot: "location",
 		description: "Work from anywhere across timezones",
-		matchCount: 31,
 	},
 	{
 		value: "location:hybrid",
 		label: "Hybrid",
 		slot: "location",
 		description: "2–3 days in office with flexibility",
-		matchCount: 18,
 	},
 	{
 		value: "location:san-francisco",
 		label: "San Francisco, CA",
 		slot: "location",
 		description: "Bay Area startups & AI product teams",
-		matchCount: 19,
 	},
 	{
 		value: "location:new-york",
 		label: "New York, NY",
 		slot: "location",
 		description: "NYC metro roles & design studios",
-		matchCount: 12,
 	},
 	{
 		value: "location:chennai",
 		label: "Chennai, IN",
 		slot: "location",
 		description: "Local product & enterprise teams",
-		matchCount: 8,
 	},
 	// experience
 	{
@@ -117,28 +106,24 @@ const SLOT_OPTIONS: readonly SlotOption[] = [
 		label: "Entry level",
 		slot: "experience",
 		description: "0–1 years · internships & new grad",
-		matchCount: 15,
 	},
 	{
 		value: "experience:mid",
 		label: "Mid-level",
 		slot: "experience",
 		description: "2–4 years · owning features end-to-end",
-		matchCount: 27,
 	},
 	{
 		value: "experience:senior",
 		label: "Senior",
 		slot: "experience",
 		description: "5+ years · leading projects & craft",
-		matchCount: 21,
 	},
 	{
 		value: "experience:staff",
 		label: "Staff / Lead",
 		slot: "experience",
 		description: "8+ years · cross-team direction",
-		matchCount: 7,
 	},
 ];
 
@@ -354,14 +339,6 @@ export function JobSearchComposer({ onSubmit }: JobSearchComposerProps) {
 											>
 												{opt.description}
 											</span>
-										</span>
-										<span
-											className={cn(
-												typeClass("caption", size),
-												"shrink-0 tabular-nums text-muted-foreground/80",
-											)}
-										>
-											{opt.matchCount} roles
 										</span>
 									</AutocompleteItem>
 								</Fragment>

@@ -56,6 +56,13 @@ export const salaryField = (label: string): FormField => ({
 	placeholder: "e.g. 12 for ₹12 lakh a year",
 });
 
+/** A salary that could be in any currency, so the answer has to name it. */
+export const anySalary = {
+	component: "text",
+	hint: "Say the currency too.",
+	placeholder: "e.g. $120,000 or 12 LPA",
+} as const;
+
 /** The id of the answer that leaves the form unfilled. */
 export const SKIP_FORM = "skip";
 
