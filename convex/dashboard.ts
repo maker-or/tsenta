@@ -1,14 +1,29 @@
 // Live reads from Tsenta for the dashboard. Nothing here is stored in Convex.
 import { ConvexError, v } from "convex/values";
 import { action } from "./_generated/server";
+import { decidedJobIds } from "./applications";
 import { requireUser } from "./auth";
-import { emptyJobsMessage, parseJobs, plainText, unexpected } from "./lib/jobs";
+import { appError } from "./lib/errors";
+import {
+	cantLoadJobs,
+	couldSearch,
+	emptyJobsMessage,
+	needsResume,
+	parseJobs,
+	plainText,
+	unexpected,
+} from "./lib/jobs";
 import { asNumber, asRecord, asRecords, asString } from "./lib/parse";
 import { defaultResume } from "./lib/resume";
 import { tsentaFor } from "./lib/tsenta";
 
 /** One part of the dashboard. A part that fails doesn't take the others down. */
-export type Section<T> = { ok: true; data: T } | { ok: false; message: string };
+export type Section<T> = { ok: true; data: T } | {
+			ok: false;
+			message: string;
+			/** Tsenta didn't answer. */
+			unreachable: boolean;
+	  };
 
 async function section<T>(load: () => Promise<T>): Promise<Section<T>> {
 	try {
@@ -17,10 +32,14 @@ async function section<T>(load: () => Promise<T>): Promise<Section<T>> {
 		if (error instanceof ConvexError) {
 			const { code, message } = error.data as { code: string; message: string };
 			if (code === "reconnect") throw error;
-			return { ok: false, message };
+			return { ok: false, message, unreachable: code === "unavailable" };
 		}
 		console.error(error);
-		return { ok: false, message: "This didn’t load. Try again." };
+		return {
+			ok: false,
+			message: "This didn’t load. Try again.",
+			unreachable: false,
+		};
 	}
 }
 
@@ -40,13 +59,27 @@ function lastTwelveMonths(now: Date): string[] {
 export const load = action({
 	args: { sessionToken: v.string() },
 	handler: async (ctx, { sessionToken }) => {
-		const callTool = await tsentaFor(ctx, await requireUser(ctx, sessionToken));
+		const userId = await requireUser(ctx, sessionToken);
+		const callTool = await tsentaFor(ctx, userId);
 
+		// Only jobs they haven't decided on: not applied to, and not passed.
 		const jobs = section(async () => {
-			const result = await callTool("get-job-recommendations", { limit: 20 });
+			const decided = await decidedJobIds(ctx, userId, callTool);
+			const result = await callTool("get-job-recommendations", {
+				limit: 20,
+				...(decided.length > 0 && { excludeJobIds: decided }),
+			});
+			// No jobs for this reason isn't the same as having none to show.
+			if (cantLoadJobs(result)) {
+				throw appError("tsenta", "Tsenta can’t load matches right now.");
+			}
 			return {
-				items: parseJobs(result),
+				// Never rely on Tsenta alone for this.
+				items: parseJobs(result).filter((job) => !decided.includes(job.id)),
 				emptyMessage: emptyJobsMessage(result) ?? "No new matches this week.",
+				needsResume: needsResume(result),
+				/** There were matches, and they have decided on all of them. */
+				allDecided: decided.length > 0 && couldSearch(result),
 			};
 		});
 

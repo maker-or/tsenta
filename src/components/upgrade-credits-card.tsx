@@ -4,11 +4,11 @@ import { GoldCoin } from "@/components/coin-badge";
 import { Button } from "@/components/ui/button";
 import { fontWeights } from "@/lib/font-weight";
 import { typeClass, useSizeContext } from "@/lib/size-context";
+import { openTsenta } from "@/lib/tsenta-site";
 import { cn } from "@/lib/utils";
 
 interface UpgradeCreditsCardProps {
 	count: number;
-	onUpgrade?: () => void;
 	className?: string;
 }
 
@@ -20,7 +20,6 @@ const UPGRADE_BUTTON_STYLE = {
 
 export function UpgradeCreditsCard({
 	count,
-	onUpgrade,
 	className,
 }: UpgradeCreditsCardProps) {
 	const { size } = useSizeContext();
@@ -67,7 +66,7 @@ export function UpgradeCreditsCard({
 			<Button
 				variant="secondary"
 				size="compact"
-				onClick={onUpgrade}
+				onClick={() => openTsenta("pricing")}
 				style={UPGRADE_BUTTON_STYLE}
 				className="shrink-0 border border-black/[0.06] dark:border-white/[0.08]"
 			>

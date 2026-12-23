@@ -5,34 +5,42 @@ import {
 	type EveToolPart,
 	SessionFailedError,
 } from "eve/client";
-import { openInteractions } from "eve/events";
+import { openInteractions, turns } from "eve/events";
 import { useEveAgent } from "eve/react";
-import { AnimatePresence } from "motion/react";
+import { AnimatePresence, motion } from "motion/react";
 import {
 	Fragment,
 	type ReactNode,
+	useContext,
 	useEffect,
 	useMemo,
 	useRef,
 	useState,
 } from "react";
+import { AddResume } from "@/components/add-on-tsenta";
 import { AgentMarkdown } from "@/components/agent-markdown";
 import { hasPendingPrompt, takePendingPrompt } from "@/components/agent-prompt";
 import {
 	ApplyCards,
 	useChatApplications,
 } from "@/components/chat-applications";
-import { ChatRow, ChatText, MochiPicture } from "@/components/chat-row";
+import { ChatRow, ChatText } from "@/components/chat-row";
 import { ChatScroller } from "@/components/chat-scroller";
 import type { JobMatch } from "@/components/dashboard-data";
 import { useFirstName } from "@/components/first-name";
 import { FormSummary } from "@/components/inline-form";
 import { JobDetailPanel } from "@/components/job-detail-panel";
-import { LoadError } from "@/components/load-error";
 import { MessageActions } from "@/components/message-actions";
+import { MochiPicture } from "@/components/mochi-picture";
+import { MochiScene } from "@/components/mochi-scene";
 import { MochiThinking } from "@/components/mochi-thinking";
-import { QuestionSteps, UnsentAnswers } from "@/components/question-steps";
+import {
+	QuestionSteps,
+	StartsUnsentContext,
+	UnsentAnswers,
+} from "@/components/question-steps";
 import { useSession } from "@/components/session";
+import { Button } from "@/components/ui/button";
 import {
 	InputMessage,
 	type QueuedMessage,
@@ -45,17 +53,22 @@ import { Skeleton } from "@/components/ui/skeleton";
 import {
 	type Applications,
 	canApply,
+	needsPerson,
 	useApplications,
 } from "@/components/use-applications";
-import { pressedJobId, pressMessage } from "@/lib/apply-press";
+import { pressedJobId, pressMessage, similarJobs } from "@/lib/apply-press";
 import { type FormField, readAnswers, SKIP_FORM } from "@/lib/inline-form";
 import {
 	isGreetingId,
 	MOCHI_GREETINGS,
 	pickGreeting,
 } from "@/lib/mochi-greetings";
+import { spring } from "@/lib/springs";
+import { TSENTA_SILENT } from "@/lib/unreachable";
 import { cn } from "@/lib/utils";
+import { NO_REPLY, whyNoReply } from "@/lib/why-no-reply";
 import type { api } from "../../convex/_generated/api";
+import type { Application } from "../../convex/applications";
 
 type FoundJobs = FunctionReturnType<typeof api.agent.findJobs>;
 
@@ -149,13 +162,46 @@ function endsInTool(message: EveMessage) {
 	);
 }
 
-/** What the last search in a reply found: a wider retry replaces the first. */
+/** What the searches in a reply found. The same words again are a wider retry. */
 function jobsOf(message: EveMessage): JobMatch[] {
-	return (
+	const searches = new Map<string, JobMatch[]>();
+	for (const tool of toolsOf(message)) {
+		const jobs = foundJobs(tool);
+		if (!jobs.length) continue;
+		const { search = "" } = (tool.input ?? {}) as { search?: string };
+		searches.set(search.trim().toLowerCase(), jobs);
+	}
+	const all = [...searches.values()].flat();
+	return [...new Map(all.map((job) => [job.id, job])).values()];
+}
+
+/** Whether the last search couldn't be done, since they have no resume. */
+const lacksResume = (message: EveMessage) =>
+	(
 		toolsOf(message)
-			.map(foundJobs)
-			.filter((jobs) => jobs.length > 0)
-			.at(-1) ?? []
+			.filter(
+				({ name, state }) => name === "find_jobs" && state === "completed",
+			)
+			.at(-1)?.output as Partial<FoundJobs> | undefined
+	)?.needsResume === true;
+
+/** Whether a reply has something to press or fill in, and not only words. */
+const hasCards = (message: EveMessage) =>
+	jobsOf(message).length > 0 ||
+	sectionsOf(message).some((section) => section.type !== "text");
+
+/**
+ * Whether Tsenta didn't answer what this reply needed, so its words are about
+ * nothing. One Mochi asked again and got is fine.
+ */
+function isLost(message: EveMessage) {
+	const tool = toolsOf(message)
+		.filter(({ state }) => state === "completed" || state === "failed")
+		.at(-1);
+	return (
+		tool?.state === "failed" &&
+		tool.error?.message.includes(TSENTA_SILENT) === true &&
+		!hasCards(message)
 	);
 }
 
@@ -169,8 +215,9 @@ function ReplyForm({
 	onAnswer: (answer: Answer) => Promise<unknown>;
 }) {
 	const [sending, setSending] = useState(false);
+	const startsUnsent = useContext(StartsUnsentContext);
 	const [unsent, setUnsent] = useState<Omit<Answer, "interactionId"> | null>(
-		null,
+		startsUnsent ? {} : null,
 	);
 	const { interaction } = tool;
 	const fields = useMemo(() => formFields(tool), [tool]);
@@ -182,7 +229,10 @@ function ReplyForm({
 		if (answers) return <FormSummary fields={fields} answers={answers} />;
 		return answer?.optionId === SKIP_FORM ? (
 			<p className="text-muted-foreground">Skipped</p>
-		) : null;
+		) : (
+			// The answer itself is their next message.
+			<p className="text-muted-foreground">You answered in your own words</p>
+		);
 	}
 
 	async function respond(value: Omit<Answer, "interactionId">) {
@@ -208,6 +258,7 @@ function ReplyForm({
 	}
 	return (
 		<QuestionSteps
+			keepAs={interactionId}
 			fields={fields}
 			skipLabel="Skip"
 			onSkip={() => respond({ optionId: SKIP_FORM })}
@@ -273,6 +324,27 @@ function Reply({
 					</ChatText>
 				),
 			)}
+			{lacksResume(message) && onAskAgain && <AddResume onAdded={onAskAgain} />}
+		</div>
+	);
+}
+
+/** In place of a reply: why there is none, and what to do. */
+function Ending({
+	text,
+	action,
+	onAction,
+}: {
+	text: string;
+	action: string;
+	onAction: () => void;
+}) {
+	return (
+		<div role="alert" className="flex flex-col items-start gap-3">
+			<ChatText from="mochi">{text}</ChatText>
+			<Button variant="secondary" size="compact" onClick={onAction}>
+				{action}
+			</Button>
 		</div>
 	);
 }
@@ -296,18 +368,30 @@ async function fetchExisting(...args: Parameters<typeof fetch>) {
 		: response;
 }
 
+/** What the chat needs from eve. */
+export type ChatAgent = Pick<
+	ReturnType<typeof useEveAgent>,
+	"messages" | "status" | "error" | "view" | "send" | "respond" | "cancel"
+>;
+
 export function AgentChat({
 	chatId,
 	onChatCreated,
 	onNewChat,
+	onSent,
 	header,
+	useAgent = useEveAgent,
 }: {
 	/** The chat to reopen. Leave it out to start a new one. */
 	chatId?: string;
 	onChatCreated: (chatId: string) => void;
 	onNewChat: () => void;
+	/** Hears of each message they send: the first one, and how many there are. */
+	onSent?: (chatId: string, first: string, count: number) => void;
 	/** Shown above the conversation, beside the open job. */
 	header: ReactNode;
+	/** Who answers. Only the components page passes its own, and never changes it. */
+	useAgent?: (options: Parameters<typeof useEveAgent>[0]) => ChatAgent;
 }) {
 	const { token } = useSession();
 	const [draft, setDraft] = useState("");
@@ -329,7 +413,7 @@ export function AgentChat({
 		};
 	}, []);
 
-	const agent = useEveAgent({
+	const agent = useAgent({
 		auth: { bearer: async () => token },
 		initialSession: chatId ? { sessionId: chatId, streamIndex: 0 } : undefined,
 		resume: chatId !== undefined,
@@ -351,17 +435,20 @@ export function AgentChat({
 		return () => window.clearTimeout(timer);
 	}, [send]);
 
+	/** The waiting application they chose to carry on with, from the greeting. */
+	const [continued, setContinued] = useState<JobMatch | null>(null);
 	const jobsById = useMemo(
 		() =>
 			new Map(
-				messages
-					.flatMap((message) => [
+				[
+					...(continued ? [continued] : []),
+					...messages.flatMap((message) => [
 						...jobsOf(message),
 						...toolsOf(message).flatMap((tool) => offeredJob(tool) ?? []),
-					])
-					.map((job) => [job.id, job] as const),
+					]),
+				].map((job) => [job.id, job] as const),
 			),
-		[messages],
+		[messages, continued],
 	);
 	const sent = useMemo(
 		() =>
@@ -373,6 +460,10 @@ export function AgentChat({
 	);
 
 	const lastSent = sent.at(-1);
+	const [firstWords] = sent;
+	useEffect(() => {
+		if (chatId && firstWords) onSent?.(chatId, firstWords, sent.length);
+	}, [chatId, firstWords, sent.length, onSent]);
 
 	const resuming = status === "resuming";
 	const busy = status === "busy";
@@ -387,11 +478,56 @@ export function AgentChat({
 	const working = busy && !overLimit && !asking;
 	const replying =
 		last?.role === "assistant" &&
-		(sectionsOf(last).length > 0 || jobsOf(last).length > 0);
+		(sectionsOf(last).length > 0 || jobsOf(last).length > 0 || isLost(last));
 	// The chat's own record of the greeting, there from the first reply on.
 	const recorded = messages.find((message) => message.metadata?.imported);
 	const recordedId = recorded?.metadata?.historyId;
 	const greeting = isGreetingId(recordedId) ? recordedId : firstGreeting;
+
+	// How the last reply ended, when that wasn't with an answer.
+	const lastTurn = turns(agent.view).at(-1);
+	const stopped = !error && lastTurn?.outcome === "cancelled";
+	const failed = error !== undefined || lastTurn?.outcome === "failed";
+	const unanswered =
+		last !== undefined && !last.metadata?.imported && !replying;
+	const why = whyNoReply(error, lastTurn?.error);
+
+	// Trying again sends the same words again. They are shown once.
+	const repeated = useMemo(() => {
+		const ids = new Set<string>();
+		const cancelled = new Set(
+			turns(agent.view)
+				.filter(({ outcome }) => outcome === "cancelled")
+				.map(({ turnId }) => turnId),
+		);
+		let before: EveMessage | undefined;
+		/** What Mochi had said to it when they pressed stop. */
+		let half: EveMessage | undefined;
+		for (const message of messages) {
+			if (message.metadata?.imported) continue;
+			if (message.role === "user") {
+				if (
+					before &&
+					!pressedJobId(message.parts) &&
+					textOf(before) === textOf(message)
+				) {
+					ids.add(before.id);
+					if (half) ids.add(half.id);
+				}
+				half = undefined;
+				before = pressedJobId(message.parts) ? undefined : message;
+			} else if (
+				message.metadata?.turnId &&
+				cancelled.has(message.metadata.turnId) &&
+				!hasCards(message)
+			) {
+				half = message;
+			} else if (sectionsOf(message).length > 0 || jobsOf(message).length > 0) {
+				before = undefined;
+			}
+		}
+		return ids;
+	}, [messages, agent.view]);
 
 	const firstSent = messages.find(
 		(message) => message.role === "user" && !message.metadata?.imported,
@@ -400,7 +536,9 @@ export function AgentChat({
 	function sendMessage(text: string) {
 		send(
 			text,
-			greeting && !recorded ? { clientContext: { greeting } } : undefined,
+			greeting && !recorded
+				? { clientContext: { greeting, waiting: Boolean(suggested) } }
+				: undefined,
 		).catch(() => {});
 	}
 
@@ -443,7 +581,47 @@ export function AgentChat({
 			messageCount: resuming ? undefined : messages.length,
 			replying: working,
 			onApply: tellPressed,
+			onFindSimilar: (job) => {
+				// A chat that can't go on says so itself, with a way to start another.
+				if (!closed) {
+					send(similarJobs(job), { turnPolicy: "queue" }).catch(() => {});
+				}
+			},
 		});
+
+	// With the greeting, one application to pick up again. Only what was waiting when
+	// the chat opened: later ones have their own place in it.
+	const [suggested, setSuggested] = useState<Application | null | undefined>(
+		firstGreeting ? undefined : null,
+	);
+	if (suggested === undefined && applications.rows) {
+		setSuggested(
+			(messages.length === 0 &&
+				applications.rows.find(
+					({ stage, jobId, title, companyName }) =>
+						needsPerson(stage) && jobId && title && companyName,
+				)) ||
+				null,
+		);
+	}
+	function carryOn({ jobId, title, companyName, stage }: Application) {
+		if (!jobId || !title || !companyName) return;
+		// The list says no more about the job than this. Its page reads the rest.
+		setContinued({
+			id: jobId,
+			title,
+			companyName,
+			matchScore: null,
+			location: null,
+			companyType: null,
+			companySize: null,
+			employmentType: null,
+			level: null,
+			workplaceType: null,
+			url: null,
+		});
+		if (stage === "resume") applications.open(jobId);
+	}
 
 	// What became of each application is known a moment after the messages are.
 	const loading =
@@ -456,8 +634,11 @@ export function AgentChat({
 	function replyTo(index: number, goesOn: boolean) {
 		const message = messages[index];
 		if (message?.role !== "assistant") return null;
-		const jobs = jobsOf(message);
-		const askedId = pressedJobId(messages[index - 1]?.parts);
+		const asked = messages[index - 1];
+		const askedId = pressedJobId(asked?.parts);
+		const question = asked ? textOf(asked) : "";
+		// Asked for jobs like one they can't apply to, that one is no answer.
+		const jobs = jobsOf(message).filter((job) => similarJobs(job) !== question);
 		// Every job found has its own Apply button, so it isn't put up a second
 		// time. Nor is one whose button was just pressed, which this reply is about.
 		const sections = sectionsOf(
@@ -466,6 +647,18 @@ export function AgentChat({
 				jobs.some(({ id }) => id === job.id) ||
 				(askedId === job.id && !canApply(applications.stateOf(job.id).stage)),
 		);
+		const onAskAgain =
+			message === last && lastSent && !busy && !closed ? sendAgain : undefined;
+		// After a press the app does the applying, and shows how that goes.
+		if (!askedId && isLost(message)) {
+			return (
+				<MochiScene
+					kind="lost"
+					action={onAskAgain && "Try again"}
+					onAction={onAskAgain}
+				/>
+			);
+		}
 		if (sections.length === 0 && jobs.length === 0) return null;
 		return (
 			<Reply
@@ -474,15 +667,18 @@ export function AgentChat({
 				sections={sections}
 				applications={applications}
 				goesOn={goesOn}
-				onAskAgain={
-					message === last && lastSent && !busy && !closed
-						? sendAgain
-						: undefined
-				}
+				onAskAgain={onAskAgain}
 				onAnswer={(answer) => respond([answer])}
 			/>
 		);
 	}
+	// Mochi's tools ask Tsenta. Mochi being slow to write is not Tsenta's silence.
+	const running =
+		last?.role === "assistant" &&
+		toolsOf(last).find((tool) => tool.state === "running");
+	// What it has found already stays in sight.
+	const waitingForTool =
+		running && last && !hasCards(last) ? { key: running.callId } : null;
 	const isThinkingAt = (index: number) => {
 		const message = messages[index];
 		return (
@@ -495,6 +691,41 @@ export function AgentChat({
 	/** The last message is a press: its row is there already, and shows the cloud. */
 	const pressIsLast = stepsAfterPress(messages.length - 1) !== null;
 	const replyIsToPress = stepsAfterPress(messages.length - 2) !== null;
+
+	const picture = stopped
+		? "stopped"
+		: why === "busy"
+			? "busy"
+			: why !== "unknown"
+				? null
+				: failed
+					? "failed"
+					: "silent";
+	const ending =
+		(stopped || failed || unanswered) &&
+		!busy &&
+		!resuming &&
+		!closed &&
+		// An unanswered question has its own way to try again.
+		!asking &&
+		// The app does the applying, so it goes on without Mochi's words.
+		!pressIsLast &&
+		!replyIsToPress &&
+		(picture && !(last && hasCards(last)) ? (
+			<MochiScene
+				kind={picture}
+				action={stopped ? lastSent && "Ask again" : "Try again"}
+				onAction={lastSent ? sendAgain : onNewChat}
+			/>
+		) : (
+			<Ending
+				text={stopped ? "You stopped this reply" : NO_REPLY[why]}
+				action={stopped ? "Ask again" : "Try again"}
+				onAction={lastSent ? sendAgain : onNewChat}
+			/>
+		));
+	/** It had begun to reply, so that same Mochi says how it ended. */
+	const endsInReply = replyTo(messages.length - 1, false) !== null;
 
 	return (
 		<div className="flex h-dvh">
@@ -528,13 +759,43 @@ export function AgentChat({
 												{MOCHI_GREETINGS[greeting](name ? ` ${name}` : "")}
 											</ChatText>
 										)}
+										{name !== undefined && suggested && (
+											<motion.div
+												className="flex flex-col items-start gap-3"
+												initial={{ opacity: 0, y: 4 }}
+												animate={{ opacity: 1, y: 0 }}
+												transition={spring.moderate}
+											>
+												<ChatText from="mochi">
+													{suggested.stage === "resume"
+														? `Your resume for ${suggested.title} at ${suggested.companyName} is ready too. Want to look it over?`
+														: `You were also halfway through applying to ${suggested.title} at ${suggested.companyName}. Want to finish it?`}
+												</ChatText>
+												{!continued &&
+													suggested.jobId &&
+													needsPerson(
+														applications.stateOf(suggested.jobId).stage,
+													) && (
+														<Button
+															variant="secondary"
+															size="compact"
+															onClick={() => carryOn(suggested)}
+														>
+															Continue
+														</Button>
+													)}
+											</motion.div>
+										)}
 									</ChatRow>
 								</MessageScrollerItem>
 							)}
+							{rowsAt(0)}
 							<AnimatePresence initial={false}>
 								{messages.map((message, index) => {
 									const others = rowsAt(index + 1);
-									if (message.metadata?.imported) return others;
+									if (message.metadata?.imported || repeated.has(message.id)) {
+										return others;
+									}
 									if (message.role === "user") {
 										const text = textOf(message);
 										const press = stepsAfterPress(index);
@@ -569,6 +830,8 @@ export function AgentChat({
 														<MessageScrollerItem>
 															<ChatRow
 																from="mochi"
+																waiting={press.waiting}
+																aside={press.stop}
 																thinking={
 																	press.thinking ||
 																	(!reply && !steps && writing)
@@ -594,8 +857,13 @@ export function AgentChat({
 										<Fragment key={message.id}>
 											{reply && (
 												<MessageScrollerItem>
-													<ChatRow from="mochi" thinking={isThinkingAt(index)}>
+													<ChatRow
+														from="mochi"
+														thinking={isThinkingAt(index)}
+														waiting={waitingForTool}
+													>
 														{reply}
+														{message === last && ending}
 													</ChatRow>
 												</MessageScrollerItem>
 											)}
@@ -606,35 +874,42 @@ export function AgentChat({
 							</AnimatePresence>
 							{working && !replying && !pressIsLast && !replyIsToPress && (
 								<MessageScrollerItem>
-									<ChatRow from="mochi" thinking />
+									<ChatRow from="mochi" thinking waiting={waitingForTool} />
 								</MessageScrollerItem>
 							)}
 							{reminders}
 							{closed ? (
-								<LoadError
-									message={
-										overLimit
-											? "This chat has reached its limit."
-											: "This chat can't be continued."
-									}
-									action="Start a new chat"
-									onRetry={onNewChat}
-								/>
+								<MessageScrollerItem>
+									<ChatRow from="mochi">
+										{why === "ours" ? (
+											<Ending
+												text={NO_REPLY.ours}
+												action="Start a new chat"
+												onAction={onNewChat}
+											/>
+										) : (
+											<MochiScene
+												kind="over"
+												text={
+													overLimit ? "This chat used up its tokens" : undefined
+												}
+												note={
+													overLimit
+														? "Tokens cost money. Each chat gets about $1.50 of them, so one long chat can’t burn through it all."
+														: "A chat closes after 30 days without a message, or when it uses up its tokens."
+												}
+												action="Start a new chat"
+												onAction={onNewChat}
+											/>
+										)}
+									</ChatRow>
+								</MessageScrollerItem>
 							) : (
-								error &&
-								!busy &&
-								// An unanswered question has its own way to try again.
-								!asking &&
-								// The app does the applying, so it goes on without Mochi's words.
-								!pressIsLast &&
-								!replyIsToPress && (
-									<LoadError
-										message="The agent couldn't finish that."
-										onRetry={() => {
-											if (lastSent) sendAgain();
-											else onNewChat();
-										}}
-									/>
+								ending &&
+								!endsInReply && (
+									<MessageScrollerItem>
+										<ChatRow from="mochi">{ending}</ChatRow>
+									</MessageScrollerItem>
 								)
 							)}
 						</MessageScrollerContent>

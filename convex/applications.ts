@@ -32,10 +32,36 @@ export type Stage =
 	/** A state this app doesn't handle: it continues on Tsenta. */
 	| "other";
 
+type DeadEnd = "closed" | "unsupported";
 type Known = {
 	pausesOnForm: { applicationId: string; pausesOnForm: boolean }[];
 	submitted: string[];
+	settingsChanged: string[];
+	refused: { jobId: string; reason: DeadEnd }[];
 };
+
+/** Tsenta's own words for what happened, as one line. */
+function wordsOf(row: Raw) {
+	const message = asRecord(row.statusMessage);
+	return [
+		asString(message?.title) ?? asString(row.statusMessage),
+		asString(message?.description),
+	]
+		.filter((part) => part !== null)
+		.join(". ");
+}
+
+/** The job itself is the problem, so another try won't help. */
+function deadEndIn(words: string): DeadEnd | null {
+	if (
+		/\b(job|posting|position|role|listing)\b[^.]*\b(closed|expired|no longer)\b/i.test(
+			words,
+		)
+	) {
+		return "closed";
+	}
+	return /not (yet )?support|unsupported/i.test(words) ? "unsupported" : null;
+}
 
 function pauses(known: Known, id: string) {
 	// It was sent from the filled form, so it did pause there.
@@ -93,25 +119,75 @@ function parseApplication(row: Raw, known: Known) {
 		stage,
 		status: stage === "other" ? asLabel(row.status) : STATUS[stage],
 		pausesOnForm: pauses(known, id) ?? null,
+		/** Why it can never work, if it can't. */
+		never: stage === "failed" ? deadEndIn(wordsOf(row)) : null,
+		/** Tsenta's words for why it wasn't sent. */
+		why: stage === "failed" ? wordsOf(row) || null : null,
+		/** Their Tsenta settings were changed so that this one stops for them. */
+		settingsChanged: known.settingsChanged.includes(id),
 	};
 }
 
 export type Application = NonNullable<ReturnType<typeof parseApplication>>;
 
-async function readApplications(
+/** All of a person's applications, newest first, and the jobs refused for good. */
+export async function readApplications(
 	ctx: ActionCtx,
 	userId: Id<"users">,
 	callTool: CallTool,
-): Promise<Application[]> {
-	const [result, known]: [Raw, Known] = await Promise.all([
-		callTool("list-applications", { limit: 100, includeCounts: false }),
+): Promise<{ applications: Application[]; refused: Known["refused"] }> {
+	async function allRows() {
+		const rows = new Map<string, Raw>();
+		for (let page = 1; ; page++) {
+			const result = await callTool("list-applications", {
+				page,
+				limit: 100,
+				includeCounts: false,
+			});
+			const found = result.applications ?? result.items ?? result.rows;
+			if (!Array.isArray(found)) throw unexpected("list-applications", result);
+			const before = rows.size;
+			for (const row of asRecords(found)) {
+				const id = asString(row.applicationId);
+				if (id && !rows.has(id)) rows.set(id, row);
+			}
+			// A page with nothing new on it means Tsenta is repeating itself.
+			if (result.hasMore !== true || rows.size === before) {
+				return [...rows.values()];
+			}
+		}
+	}
+	const [rows, known]: [Raw[], Known] = await Promise.all([
+		allRows(),
 		ctx.runQuery(internal.approvals.known, { userId }),
 	]);
-	const rows = result.applications ?? result.items ?? result.rows;
-	if (!Array.isArray(rows)) throw unexpected("list-applications", result);
-	return asRecords(rows)
-		.map((row) => parseApplication(row, known))
-		.filter((row) => row !== null);
+	return {
+		applications: rows
+			.map((row) => parseApplication(row, known))
+			.filter((row) => row !== null),
+		refused: known.refused,
+	};
+}
+
+/** Applied to, or applying now. One that failed or was skipped can be tried again. */
+export const isLive = ({ stage }: Pick<Application, "stage">) =>
+	stage !== "failed" && stage !== "skipped";
+
+/** Jobs not to suggest: the ones they applied to, and the ones they passed on. */
+export async function decidedJobIds(
+	ctx: ActionCtx,
+	userId: Id<"users">,
+	callTool: CallTool,
+): Promise<string[]> {
+	const [{ applications }, passed] = await Promise.all([
+		readApplications(ctx, userId, callTool),
+		ctx.runQuery(internal.passes.jobIds, { userId }),
+	]);
+	const applied = applications
+		.filter(isLive)
+		.map(({ jobId }) => jobId)
+		.filter((id) => id !== null);
+	return [...new Set([...applied, ...passed])];
 }
 
 async function begin(ctx: ActionCtx, sessionToken: string) {
@@ -122,7 +198,14 @@ async function begin(ctx: ActionCtx, sessionToken: string) {
 /** Newest first. */
 export const list = action({
 	args: { sessionToken: v.string() },
-	handler: async (ctx, { sessionToken }): Promise<Application[]> => {
+	handler: async (
+		ctx,
+		{ sessionToken },
+	): Promise<{
+		applications: Application[];
+		/** Jobs that were refused before there was an application. */
+		refused: Known["refused"];
+	}> => {
 		const { userId, callTool } = await begin(ctx, sessionToken);
 		return await readApplications(ctx, userId, callTool);
 	},
@@ -151,7 +234,10 @@ export const missingDetails = action({
 			ctx.runQuery(internal.approvals.authorizationAnswered, { userId }),
 		]);
 		if (status.hasResume === false) {
-			throw appError("tsenta", "Add your resume on Tsenta before applying.");
+			throw appError(
+				"no_resume",
+				"Add your resume on Tsenta before applying.",
+			);
 		}
 		if (!Array.isArray(status.missingForApplication)) {
 			throw unexpected("get-profile-status", status);
@@ -252,16 +338,14 @@ export const form = action({
 	},
 });
 
-/** Why an application wasn't sent, in Tsenta's words. */
+/** What can be done about an application that wasn't sent. */
 export const failure = action({
 	args: { sessionToken: v.string(), applicationId: v.string() },
 	handler: async (ctx, { sessionToken, applicationId }) => {
 		const { callTool } = await begin(ctx, sessionToken);
 		const status = await callTool("get-application-status", { applicationId });
-		const message = asRecord(status.statusMessage);
 		return {
-			title: asString(message?.title) ?? asString(status.statusMessage),
-			description: asString(message?.description),
+			never: deadEndIn(wordsOf(status)),
 			refunded: status.isRefunded === true,
 			canReapply: status.canReapply === true,
 		};
@@ -270,12 +354,20 @@ export const failure = action({
 
 // ─── The buttons ────────────────────────────────────────────────────────────
 
+const SAID_NO = [
+	"tsenta",
+	"refused",
+	"job_closed",
+	"site_unsupported",
+	"out_of_coins",
+];
+
 /** Records the yes, does it, and records how that went. */
 async function approve(
 	ctx: ActionCtx,
 	approval: {
 		userId: Id<"users">;
-		kind: "apply" | "resume" | "submit" | "stop";
+		kind: "apply" | "resume" | "submit" | "stop" | "redo" | "original";
 		target: string;
 		seen?: string;
 	},
@@ -283,7 +375,7 @@ async function approve(
 		applicationId?: string;
 		pausesOnForm?: boolean;
 	} = () => ({}),
-	check?: () => Promise<{ edits?: Raw }>,
+	check?: () => Promise<{ edits?: Raw; instructions?: string }>,
 ) {
 	const id: Id<"approvals"> = await ctx.runMutation(
 		internal.approvals.give,
@@ -308,16 +400,17 @@ async function approve(
 			...details,
 		});
 	} catch (error) {
+		const code =
+			error instanceof ConvexError
+				? (error.data as { code?: string }).code
+				: undefined;
 		// Nothing happened if Tsenta was never asked, or said no.
-		const refused =
-			!asked ||
-			(error instanceof ConvexError &&
-				["tsenta", "refused"].includes(
-					(error.data as { code?: string }).code ?? "",
-				));
+		const refused = !asked || (code !== undefined && SAID_NO.includes(code));
 		await ctx.runMutation(internal.approvals.settle, {
 			id,
 			state: refused ? "failed" : "unknown",
+			...(code === "job_closed" && { reason: "closed" as const }),
+			...(code === "site_unsupported" && { reason: "unsupported" as const }),
 		});
 		throw error;
 	}
@@ -327,18 +420,20 @@ async function approve(
 function refusal(result: Raw, otherwise: string) {
 	const message = asString(result.message) ?? "";
 	if (/^out of applications/i.test(message)) {
-		return appError("refused", "You have no applications left.");
+		return appError("out_of_coins", "You’re out of coins.");
 	}
 	if (/profile is missing/i.test(message)) {
 		// Trying again asks for it.
 		return appError("tsenta", "Tsenta needs a few more details from you.");
 	}
-	const final =
-		/closed|expired|no longer|already applied|not (yet )?support|unsupported/i;
-	return appError(
-		final.test(message) ? "refused" : "tsenta",
-		message || otherwise,
-	);
+	if (/already applied/i.test(message)) return appError("refused", message);
+	if (/not (yet )?support|unsupported/i.test(message)) {
+		return appError("site_unsupported", message);
+	}
+	if (/closed|expired|no longer/i.test(message)) {
+		return appError("job_closed", message);
+	}
+	return appError("tsenta", message || otherwise);
 }
 
 /** What Tsenta says about the one job it was asked to start. */
@@ -364,11 +459,8 @@ export const start = action({
 	handler: async (ctx, { sessionToken, jobId }): Promise<void> => {
 		const { userId, callTool } = await begin(ctx, sessionToken);
 		const isOpen = async () =>
-			(await readApplications(ctx, userId, callTool)).some(
-				(item) =>
-					item.jobId === jobId &&
-					item.stage !== "failed" &&
-					item.stage !== "skipped",
+			(await readApplications(ctx, userId, callTool)).applications.some(
+				(item) => item.jobId === jobId && isLive(item),
 			);
 		// An earlier press may have worked although its answer never arrived.
 		if (await isOpen()) return;
@@ -405,6 +497,53 @@ export const approveResume = action({
 				return {};
 			},
 		);
+	},
+});
+
+const MAX_INSTRUCTIONS = 1000;
+
+/** "Redo it": writes the resume again, the way they asked. Nothing is sent. */
+export const redoResume = action({
+	args: {
+		sessionToken: v.string(),
+		applicationId: v.string(),
+		instructions: v.string(),
+	},
+	handler: async (ctx, { sessionToken, applicationId, instructions }) => {
+		const userId = await requireUser(ctx, sessionToken);
+		const wanted = instructions.trim().slice(0, MAX_INSTRUCTIONS);
+		if (!wanted) throw appError("tsenta", "Say what should change first.");
+		try {
+			await approve(
+				ctx,
+				{
+					userId,
+					kind: "redo",
+					target: applicationId,
+					seen: await sha256(wanted),
+				},
+				undefined,
+				async () => ({ instructions: wanted }),
+			);
+		} catch (error) {
+			const said = error instanceof ConvexError ? error.data?.message : "";
+			if (/REDO_LIMIT/.test(String(said))) {
+				throw appError(
+					"refused",
+					"Tsenta can’t redo this one again. You can still use your own resume.",
+				);
+			}
+			throw error;
+		}
+	},
+});
+
+/** "Use my own resume". Like approving, this sends it if the form can't pause. */
+export const useOwnResume = action({
+	args: { sessionToken: v.string(), applicationId: v.string() },
+	handler: async (ctx, { sessionToken, applicationId }) => {
+		const userId = await requireUser(ctx, sessionToken);
+		await approve(ctx, { userId, kind: "original", target: applicationId });
 	},
 });
 

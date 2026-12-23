@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { type ReactNode, useId, useRef, useState } from "react";
 import { OWN_HOVER } from "@/components/chat-row";
 import { Button } from "@/components/ui/button";
 import { CheckboxGroup, CheckboxItem } from "@/components/ui/checkbox-group";
@@ -314,9 +314,6 @@ function Control(props: ControlProps) {
 	}
 }
 
-/** Keeps the words above a long form in view when it opens. */
-const ABOVE_FORM = 160;
-
 /** Several controls under one question, so a label can't point at just one. */
 const GROUPS = ["yes_no", "radio", "checkboxes", "slider", "date"];
 
@@ -399,43 +396,6 @@ export function InlineForm({
 	const [problems, setProblems] = useState<Record<string, string | undefined>>(
 		{},
 	);
-
-	// The chat glides to the end of new content, which for a long form is past the
-	// first question. Once it has stopped, a form that doesn't fit goes back to its
-	// start, unless the person is already filling it in.
-	useEffect(() => {
-		if (pinned) return;
-		let lastTop: number | undefined;
-		const timer = window.setInterval(() => {
-			const element = form.current;
-			if (!element) return;
-			const { top, bottom } = element.getBoundingClientRect();
-			if (top !== lastTop) {
-				lastTop = top;
-				return;
-			}
-			window.clearInterval(timer);
-			if (element.contains(document.activeElement)) return;
-			// Only the chat or panel it is in moves, never the page behind.
-			let scroller = element.parentElement;
-			while (
-				scroller &&
-				!/auto|scroll/.test(getComputedStyle(scroller).overflowY)
-			) {
-				scroller = scroller.parentElement;
-			}
-			if (!scroller) return;
-			const view = scroller.getBoundingClientRect();
-			if (top < view.top || bottom > view.bottom) {
-				// A jump, since a glide doesn't stop the chat from following.
-				scroller.scrollBy({
-					top: top - view.top - ABOVE_FORM,
-					behavior: "instant",
-				});
-			}
-		}, 80);
-		return () => window.clearInterval(timer);
-	}, [pinned]);
 
 	function submit() {
 		const found = Object.fromEntries(

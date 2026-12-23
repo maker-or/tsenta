@@ -1,9 +1,13 @@
 import { useAction } from "convex/react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
-import { FormReview, ResumeReview } from "@/components/application-review";
 import {
-	ApplicationButton,
+	FormReview,
+	ResumeReview,
+	WentWrong,
+} from "@/components/application-review";
+import {
+	ApplicationAction,
 	ApplicationTimeline,
 	CompletedMark,
 } from "@/components/application-timeline";
@@ -11,7 +15,7 @@ import { type JobMatch, useJobs } from "@/components/dashboard-data";
 import { Briefcase } from "@/components/icons/duotone/briefcase";
 import { MapPin } from "@/components/icons/duotone/map-pin";
 import { SignalHigh } from "@/components/icons/duotone/signal-high";
-import { errorMessage, useSession } from "@/components/session";
+import { errorCode, useSession } from "@/components/session";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -117,23 +121,32 @@ function JobDescription({ jobId }: { jobId: string }) {
 	const { token } = useSession();
 	const loadDescription = useAction(api.dashboard.jobDescription);
 	const [text, setText] = useState<string | null>(null);
+	const [failed, setFailed] = useState<"error" | "unreachable" | null>(null);
 	const [loading, setLoading] = useState(true);
+	const [attempt, setAttempt] = useState(0);
 
+	// biome-ignore lint/correctness/useExhaustiveDependencies: a new attempt loads again.
 	useEffect(() => {
 		let current = true;
 		setLoading(true);
 		loadDescription({ sessionToken: token, jobId })
-			.then((description) => description ?? "This posting has no description.")
-			.catch(errorMessage)
-			.then((next) => {
-				if (!current) return;
-				setText(next);
-				setLoading(false);
-			});
+			.then(
+				(description) => {
+					if (!current) return;
+					setText(description ?? "This posting has no description.");
+					setFailed(null);
+				},
+				(error) =>
+					current &&
+					setFailed(
+						errorCode(error) === "unavailable" ? "unreachable" : "error",
+					),
+			)
+			.finally(() => current && setLoading(false));
 		return () => {
 			current = false;
 		};
-	}, [loadDescription, token, jobId]);
+	}, [loadDescription, token, jobId, attempt]);
 
 	return (
 		<section
@@ -151,6 +164,13 @@ function JobDescription({ jobId }: { jobId: string }) {
 					<Skeleton className="h-4 w-full" />
 					<Skeleton className="h-4 w-11/12" />
 					<Skeleton className="h-4 w-3/4" />
+				</div>
+			) : failed ? (
+				<div className="pt-1">
+					<WentWrong
+						unreachable={failed === "unreachable"}
+						onRetry={() => setAttempt((count) => count + 1)}
+					/>
 				</div>
 			) : (
 				<p
@@ -409,12 +429,15 @@ export function JobDetailPanel({
 							)}
 						</div>
 
-						{!showTimeline && (
+						{!showTimeline && applications.rows && (
 							<div className="shrink-0 pt-4">
-								<ApplicationButton
+								<ApplicationAction
 									fullWidth
-									stage={stage}
-									onClick={() => apply(match.id)}
+									state={stateOf(match.id)}
+									onPress={() => apply(match.id)}
+									onView={
+										inChat ? undefined : () => applications.open(match.id)
+									}
 								/>
 							</div>
 						)}
@@ -560,9 +583,9 @@ function ApplicationSuccess({
 									<CardDescription>{jobSubtitle(job)}</CardDescription>
 								</CardHeader>
 								<CardFooter>
-									<ApplicationButton
-										stage="none"
-										onClick={() => onApply(job.id)}
+									<ApplicationAction
+										state={{ stage: "none" }}
+										onPress={() => onApply(job.id)}
 									/>
 								</CardFooter>
 							</Card>

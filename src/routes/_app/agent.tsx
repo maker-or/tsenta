@@ -1,10 +1,11 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
-import { useState } from "react";
+import { createFileRoute } from "@tanstack/react-router";
+import { useMutation, useQuery } from "convex/react";
+import { useCallback, useState } from "react";
 import { AgentChat } from "@/components/agent-chat";
-import { CoinBadge } from "@/components/coin-badge";
-import { useDashboard } from "@/components/dashboard-data";
-import { Button } from "@/components/ui/button";
-import { useIcons } from "@/lib/icon-context";
+import { AgentHeader } from "@/components/agent-header";
+import { PastChats } from "@/components/past-chats";
+import { useSession } from "@/components/session";
+import { api } from "../../../convex/_generated/api";
 
 // `/agent` is a new chat. `/agent?chat=<id>` is that chat, so a reload and the
 // back button return to it. Only its owner can open it: the server checks.
@@ -15,11 +16,26 @@ export const Route = createFileRoute("/_app/agent")({
 });
 
 function Agent() {
-	const icons = useIcons();
 	const navigate = Route.useNavigate();
 	const { chat } = Route.useSearch();
-	const { balance } = useDashboard();
-	const coins = balance.status === "ready" ? balance.data : null;
+	const { token } = useSession();
+	const chats = useQuery(api.chats.list, { sessionToken: token });
+	const saveChat = useMutation(api.chats.save);
+	const onSent = useCallback(
+		(chatId: string, title: string, sent: number) => {
+			// The next message tries again, and the chat itself is fine without it.
+			saveChat({ sessionToken: token, chatId, title, sent }).catch(() => {});
+		},
+		[saveChat, token],
+	);
+	function startNew() {
+		if (chat === undefined) {
+			// Already at a new chat's address, so nothing there would change.
+			setOpen(({ key }) => ({ key: key + 1, chat, created: "" }));
+			return;
+		}
+		void navigate({ search: {} });
+	}
 
 	// A new chat gets its address once it exists, and must stay mounted then.
 	// Any other change of address opens another chat, so it remounts.
@@ -37,20 +53,17 @@ function Agent() {
 				setOpen((current) => ({ ...current, created }));
 				void navigate({ search: { chat: created }, replace: true });
 			}}
-			onNewChat={() => void navigate({ search: {} })}
+			onNewChat={startNew}
+			onSent={onSent}
 			header={
-				<div className="flex min-h-11 shrink-0 justify-end px-4 md:px-6">
-					<Button
-						className="mr-auto md:hidden"
-						size="compact"
-						variant="ghost"
-						leadingIcon={icons["arrow-left"]}
-						render={<Link to="/" />}
-					>
-						Dashboard
-					</Button>
-					{coins !== null && <CoinBadge count={coins} />}
-				</div>
+				<AgentHeader>
+					<PastChats
+						chats={chats}
+						current={chat}
+						onOpen={(id) => void navigate({ search: { chat: id } })}
+						onNew={startNew}
+					/>
+				</AgentHeader>
 			}
 		/>
 	);

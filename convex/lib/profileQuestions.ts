@@ -3,9 +3,8 @@
 import {
 	type FormAnswers,
 	type FormField,
-	LPA,
+	anySalary,
 	readAnswers,
-	salaryField,
 } from "../../src/lib/inline-form";
 import { asRecords, asString } from "./parse";
 import type { ProfileTool } from "./tsenta";
@@ -94,7 +93,8 @@ const GROUPS: Group[] = [
 			},
 			{
 				fields: ["workPreferences.expectedAnnualSalary"],
-				...salaryField("What yearly salary do you expect?"),
+				label: "What yearly salary do you expect?",
+				...anySalary,
 			},
 		],
 	},
@@ -166,16 +166,12 @@ export function savesFor(
 	const answers: FormAnswers | null = readAnswers(questions.map(asField), text);
 	if (!answers) return null;
 	const sections: Record<string, Record<string, unknown>> = {};
-	for (const { fields, label, unit } of questions) {
+	for (const { fields, label } of questions) {
 		const [section, name] = fields[0].split(".");
 		const answer = answers[label];
 		sections[section] ??= {};
 		sections[section][name] =
-			unit === LPA
-				? `${answer} ${LPA}`
-				: typeof answer === "string"
-					? answer.trim()
-					: answer;
+			typeof answer === "string" ? answer.trim() : answer;
 		if (name === "noticePeriodDays") {
 			sections[section].canStartImmediately = answer === 0;
 		}

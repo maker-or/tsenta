@@ -1,18 +1,23 @@
 import { useAction } from "convex/react";
-import { type ReactNode, useMemo, useRef, useState } from "react";
+import { type ReactNode, useContext, useMemo, useRef, useState } from "react";
+import { AddOnTsenta } from "@/components/add-on-tsenta";
 import {
 	FailureNote,
 	Note,
 	Problem,
 	useDecision,
 	useReview,
+	WentWrong,
 } from "@/components/application-review";
+import { MochiWaiting } from "@/components/cant-reach-tsenta";
 import { ChatText } from "@/components/chat-row";
 import type { JobMatch } from "@/components/dashboard-data";
 import { MatchLogo } from "@/components/job-detail-panel";
-import { LoadError } from "@/components/load-error";
-import { MochiThinking } from "@/components/mochi-thinking";
-import { QuestionSteps, UnsentAnswers } from "@/components/question-steps";
+import {
+	QuestionSteps,
+	StartsUnsentContext,
+	UnsentAnswers,
+} from "@/components/question-steps";
 import { errorMessage, useSession } from "@/components/session";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -70,9 +75,12 @@ function StepCard({
 
 /** What Tsenta needs before it can apply anywhere, one question at a time. */
 function DetailsStep({ applications }: { applications: Applications }) {
-	const { details, answerDetails, dropDetails } = applications;
+	const { details, answerDetails, checkDetails, putAside } = applications;
 	const [given, setGiven] = useState<FormAnswers>({});
-	const [problem, setProblem] = useState<string | null>(null);
+	const startsUnsent = useContext(StartsUnsentContext);
+	const [problem, setProblem] = useState<string | null>(
+		startsUnsent ? "Tsenta couldn’t save that. Try again." : null,
+	);
 	const groups = details?.groups;
 	const fields = useMemo(
 		() => groups?.flatMap((group) => group.fields) ?? [],
@@ -81,15 +89,23 @@ function DetailsStep({ applications }: { applications: Applications }) {
 	if (!details) return null;
 	if (!fields.length) {
 		return (
-			<div className="flex flex-col items-start gap-3">
-				<Note>
-					Tsenta also needs: {details.unknown.join(", ")}. Add it to your
-					profile on Tsenta, then apply again.
-				</Note>
-				<Button variant="secondary" size="compact" onClick={dropDetails}>
-					Got it
+			<AddOnTsenta
+				items={details.unknown}
+				place="your profile"
+				onAdded={async () => {
+					setProblem(null);
+					try {
+						await checkDetails();
+					} catch (error) {
+						setProblem(errorMessage(error));
+					}
+				}}
+			>
+				<Button variant="ghost" size="compact" onClick={putAside}>
+					Not now
 				</Button>
-			</div>
+				<Problem>{problem}</Problem>
+			</AddOnTsenta>
 		);
 	}
 
@@ -125,13 +141,14 @@ function DetailsStep({ applications }: { applications: Applications }) {
 	const open = fields.some(
 		(field) => !field.optional && given[field.label] === undefined,
 	);
-	if (!open) return <MochiThinking />;
+	if (!open) return <MochiWaiting on={{ key: "details" }} />;
 	return (
 		<QuestionSteps
+			keepAs="details"
 			key={fields.map((field) => field.label).join()}
 			fields={fields}
 			skipLabel="Not now"
-			onSkip={dropDetails}
+			onSkip={putAside}
 			onComplete={save}
 		/>
 	);
@@ -148,7 +165,7 @@ function FormStep({
 	applications: Applications;
 }) {
 	const { token } = useSession();
-	const { data, error, reload } = useReview(
+	const { data, error, unreachable, reload, recheck } = useReview(
 		useAction(api.applications.form),
 		applicationId,
 	);
@@ -179,8 +196,8 @@ function FormStep({
 	const inPanel =
 		applications.showTimeline && applications.selectedMatchId === job.id;
 	if (unchecked) return unchecked;
-	if (error) return <LoadError message={error} onRetry={reload} />;
-	if (!data) return <MochiThinking />;
+	if (error) return <WentWrong unreachable={unreachable} onRetry={reload} />;
+	if (!data) return <MochiWaiting on={{ key: "form" }} />;
 	const { blocked, seen } = data;
 	const skipButton = (
 		<Button
@@ -198,11 +215,13 @@ function FormStep({
 	if (blocked.length > 0) {
 		return (
 			<>
-				<Note>
-					This form also needs something you can only add on Tsenta:{" "}
-					{blocked.join(", ")}.
-				</Note>
-				{skipButton}
+				<AddOnTsenta
+					items={blocked}
+					place={`your application to ${job.companyName}`}
+					onAdded={recheck}
+				>
+					{skipButton}
+				</AddOnTsenta>
 				<Problem>{problem}</Problem>
 			</>
 		);
@@ -216,6 +235,7 @@ function FormStep({
 						: `Just ${missing.length} questions I can’t answer for you.`}
 				</ChatText>
 				<QuestionSteps
+					keepAs={`form-${applicationId}`}
 					fields={missing}
 					skipLabel="Skip this job"
 					skipping={doing === "skip"}
@@ -304,7 +324,11 @@ export function ApplicationSteps({
 		<>
 			{stage === "details" && asks && (
 				<>
-					<ChatText from="mochi">I need a few details from you first.</ChatText>
+					{!!applications.details?.groups.length && (
+						<ChatText from="mochi">
+							I need a few details from you first.
+						</ChatText>
+					)}
 					<DetailsStep applications={applications} />
 				</>
 			)}

@@ -20,6 +20,10 @@ export function jobName(job: JobMatch, others: Iterable<JobMatch>) {
 	return `${job.title} at ${job.companyName}${place}`;
 }
 
+/** What the person asks Mochi when a job turns out to be one they can't apply to. */
+export const similarJobs = (job: JobMatch) =>
+	`Show me jobs similar to ${job.title} at ${job.companyName}`;
+
 export function pressMessage(job: JobMatch, others: Iterable<JobMatch>) {
 	return [
 		{ type: "text" as const, text: `Apply to ${jobName(job, others)}` },

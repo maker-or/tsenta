@@ -5,13 +5,9 @@ import { caller, convex, load } from "../lib/convex";
 
 export default defineTool({
 	description:
-		"List the person's applications sent through Tsenta, newest first, with how many are in each state. Use it for status questions.",
+		"List the person's applications, in four groups: sent (they applied), waitingForThem, underway, and notSent (failed, skipped or refused, so they did NOT apply). Each job is there once, with its latest try, and its status says what comes next. total is the whole group; newest is the first few. Use it for status questions, and count only sent as applied.",
 	label: { start: () => "Checking your applications" },
 	inputSchema: z.object({
-		filter: z
-			.enum(["all", "submitted", "in_flight", "needs", "failed", "skipped"])
-			.optional()
-			.describe('"needs" means waiting on the person'),
 		query: z
 			.string()
 			.min(1)

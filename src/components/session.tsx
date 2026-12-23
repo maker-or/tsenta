@@ -14,8 +14,10 @@ import {
 	useMemo,
 	useState,
 } from "react";
+import { MochiScene } from "@/components/mochi-scene";
 import { SignIn } from "@/components/sign-in";
-import { TsentaLogo } from "@/components/tsenta-logo";
+import { CandyMark } from "@/components/tsenta-logo";
+import { forgetKept } from "@/lib/kept";
 import { api } from "../../convex/_generated/api";
 
 const convexUrl = import.meta.env.VITE_CONVEX_URL as string | undefined;
@@ -34,7 +36,8 @@ interface Session {
 	signOut: () => void;
 }
 
-const SessionContext = createContext<Session | null>(null);
+/** Exported for the components page, which has nobody signed in. */
+export const SessionContext = createContext<Session | null>(null);
 
 export function useSession(): Session {
 	const session = useContext(SessionContext);
@@ -58,6 +61,7 @@ export function errorMessage(error: unknown): string {
 }
 
 function writeToken(token: string | null) {
+	if (!token) forgetKept();
 	try {
 		if (token) window.localStorage.setItem(STORAGE_KEY, token);
 		else {
@@ -69,9 +73,39 @@ function writeToken(token: string | null) {
 	}
 }
 
+/** How long our server may take before the logo gives way to an explanation. */
+const CONNECT_MS = 8_000;
+
+/** The logo, or that there is no connection. Convex keeps trying by itself.
+ * `stayAt` holds it at one of the two, to look at on the components page. */
+export function Connecting({ stayAt }: { stayAt?: "logo" | "offline" }) {
+	const [late, setLate] = useState(stayAt === "offline");
+	useEffect(() => {
+		if (stayAt) return;
+		const timer = window.setTimeout(() => setLate(true), CONNECT_MS);
+		return () => window.clearTimeout(timer);
+	}, [stayAt]);
+	return (
+		<main
+			aria-busy="true"
+			className="grid min-h-dvh place-items-center bg-surface-1"
+		>
+			{late ? (
+				<MochiScene kind="offline" />
+			) : (
+				<>
+					<CandyMark className="h-16" />
+					<span className="sr-only">Loading</span>
+				</>
+			)}
+		</main>
+	);
+}
+
 function SessionGate({ children }: { children: ReactNode }) {
 	// undefined until the browser's storage has been read.
 	const [token, setTokenState] = useState<string | null>();
+	const [ended, setEnded] = useState(false);
 	const user = useQuery(
 		api.auth.currentUser,
 		token ? { sessionToken: token } : "skip",
@@ -91,9 +125,13 @@ function SessionGate({ children }: { children: ReactNode }) {
 		}
 	}, []);
 
-	// The server no longer knows this session: expired or signed out elsewhere.
+	// The server no longer knows this session: it expired, or Tsenta ended the
+	// connection. Heard at once, on any page, and signing in returns to that page.
 	useEffect(() => {
-		if (token && user === null) setToken(null);
+		if (token && user === null) {
+			setEnded(true);
+			setToken(null);
+		}
 	}, [token, user, setToken]);
 
 	const email = user?.email;
@@ -104,6 +142,7 @@ function SessionGate({ children }: { children: ReactNode }) {
 						token,
 						email,
 						signOut: () => {
+							setEnded(false);
 							void endSession({ sessionToken: token }).catch(() => {});
 							setToken(null);
 						},
@@ -112,18 +151,18 @@ function SessionGate({ children }: { children: ReactNode }) {
 		[token, email, endSession, setToken],
 	);
 
-	if (token === null) return <SignIn onSignedIn={setToken} />;
-	if (!session) {
+	if (token === null) {
 		return (
-			<main
-				aria-busy="true"
-				className="grid min-h-dvh place-items-center bg-surface-1"
-			>
-				<TsentaLogo className="h-11" />
-				<span className="sr-only">Loading</span>
-			</main>
+			<SignIn
+				ended={ended}
+				onSignedIn={(next) => {
+					setEnded(false);
+					setToken(next);
+				}}
+			/>
 		);
 	}
+	if (!session) return <Connecting />;
 	return (
 		<SessionContext.Provider value={session}>
 			{children}

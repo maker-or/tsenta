@@ -3,11 +3,19 @@
 import { v } from "convex/values";
 import type { Id } from "./_generated/dataModel";
 import { type ActionCtx, action, env } from "./_generated/server";
+import {
+	type Application,
+	decidedJobIds,
+	isLive,
+	readApplications,
+} from "./applications";
 import { requireUser } from "./auth";
 import { sha256 } from "./lib/crypto";
 import { appError } from "./lib/errors";
 import {
+	couldSearch,
 	emptyJobsMessage,
+	needsResume,
 	parseJob,
 	parseJobs,
 	plainText,
@@ -17,9 +25,7 @@ import { asLabel, asNumber, asRecord, asRecords, asString } from "./lib/parse";
 import { tsentaFor } from "./lib/tsenta";
 
 const MAX_DESCRIPTION = 12_000;
-/** Why Tsenta found nothing, when it is not about which jobs there are. */
-const CANNOT_SEARCH = ["NO_PROFILE", "TEMPORARILY_UNAVAILABLE"];
-
+type CallTool = Awaited<ReturnType<typeof tsentaFor>>;
 async function requireAgent(secret: string) {
 	// Comparing hashes keeps the timing independent of the secret.
 	if ((await sha256(secret)) !== (await sha256(env.AGENT_SECRET))) {
@@ -46,15 +52,27 @@ export const identify = action({
 	},
 });
 
+/** One line that says whose number it is, so nobody mistakes one for the other. */
+function payOf(raw: Record<string, unknown>) {
+	const [min, max] = [asNumber(raw.salaryMin), asNumber(raw.salaryMax)];
+	const amounts = [min, max].filter((amount) => amount !== null);
+	if (amounts.length) {
+		const range = [...new Set(amounts)]
+			.map((amount) => amount.toLocaleString("en-US"))
+			.join(" to ");
+		const currency = asString(raw.salaryCurrency) ?? "currency not given";
+		return `The employer lists ${range} (${currency}). This is not an estimate.`;
+	}
+	const estimate = asString(asRecord(raw.payEstimate)?.label);
+	return estimate
+		? `The employer lists no pay. Tsenta estimates ${estimate}.`
+		: null;
+}
+
 /** Pay and requirements, which only the agent uses. Unknown stays null. */
 function jobFacts(raw: Record<string, unknown>) {
-	const estimate = asRecord(raw.payEstimate);
 	return {
-		salaryMin: asNumber(raw.salaryMin),
-		salaryMax: asNumber(raw.salaryMax),
-		salaryCurrency: asString(raw.salaryCurrency),
-		// Tsenta's guess when the employer lists no pay. Its label says so.
-		payEstimate: asString(estimate?.label),
+		pay: payOf(raw),
 		yearsOfExperienceMin: asNumber(raw.yearsOfExperienceMin),
 		sponsorship: asLabel(raw.sponsorship),
 		skills: Array.isArray(raw.skillTags)
@@ -64,36 +82,58 @@ function jobFacts(raw: Record<string, unknown>) {
 	};
 }
 
-/**
- * The jobs this person has applied to, or is applying to now. One that failed or
- * was skipped can be applied to again, so it isn't here.
- */
-async function appliedJobIds(
-	callTool: Awaited<ReturnType<typeof tsentaFor>>,
-): Promise<string[]> {
-	const ids = new Set<string>();
-	const seen = new Set<string | null>();
-	for (let page = 1; ; page++) {
-		const result = await callTool("list-applications", {
-			page,
-			limit: 100,
-			includeCounts: false,
-		});
-		const rows = result.applications ?? result.items ?? result.rows;
-		if (!Array.isArray(rows)) throw unexpected("list-applications", result);
-		const before = seen.size;
-		for (const row of asRecords(rows)) {
-			seen.add(asString(row.applicationId));
-			const id = asString(row.listingId);
-			const status = asString(row.status);
-			if (id && status !== "FAILED" && status !== "SKIPPED") ids.add(id);
-		}
-		// A page with nothing new on it means Tsenta is repeating itself.
-		if (result.hasMore !== true || seen.size === before) return [...ids];
+const NEVER = {
+	closed: "Not sent: the job is closed. Applying again can't work.",
+	unsupported:
+		"Not sent: Tsenta doesn't support this employer's site. Applying again can't work.",
+};
+
+/** Where an application is, and which button moves it, in words for the agent. */
+function progressOf({ stage, never, why }: Application) {
+	switch (stage) {
+		case "tailoring":
+			return "The resume is being tailored. Nothing to do yet. They can press Stop applying.";
+		case "resume":
+			return "Waiting for them: the tailored resume is ready. They press Open or Continue, then Approve resume. There they can also ask for changes, use their own resume, or skip the job.";
+		case "filling":
+			return "The form is being filled in. Nothing to do yet.";
+		case "form":
+			return "Waiting for them: the form is filled in. They answer what is left, then press Send in the chat, or Apply on the dashboard.";
+		case "sending":
+			return "Being sent now. It can't be stopped.";
+		case "sent":
+			return "Sent. They have applied, and can't apply to it again.";
+		case "skipped":
+			return "Not sent: they skipped it. They can apply again.";
+		case "failed":
+			return never
+				? NEVER[never]
+				: `Not sent${why ? `: ${why}` : "."} They can apply again.`;
+		default:
+			return "In progress on Tsenta, where they carry on with it.";
 	}
 }
 
-/** Jobs still open to this person: the ones they applied to are left out. */
+/** What happened with one job. Null when they never applied. */
+async function applicationFor(
+	ctx: ActionCtx,
+	userId: Id<"users">,
+	callTool: CallTool,
+	jobId: string,
+): Promise<string | null> {
+	const { applications, refused } = await readApplications(
+		ctx,
+		userId,
+		callTool,
+	);
+	const own = applications.filter((row) => row.jobId === jobId);
+	const latest = own.find(isLive) ?? own.at(0);
+	const reason = refused.find((item) => item.jobId === jobId)?.reason;
+	if (reason && !(latest && isLive(latest))) return NEVER[reason];
+	return latest ? progressOf(latest) : null;
+}
+
+/** Jobs still open to this person: ones they applied to or passed on are left out. */
 export const findJobs = action({
 	args: {
 		...caller,
@@ -106,27 +146,28 @@ export const findJobs = action({
 	},
 	handler: async (ctx, { secret, userId, ...filters }) => {
 		const callTool = await tsentaForAgent(ctx, { secret, userId });
-		const applied = await appliedJobIds(callTool);
+		const decided = await decidedJobIds(ctx, userId, callTool);
 		const result = await callTool("get-job-recommendations", {
 			...filters,
-			...(applied.length > 0 && { excludeJobIds: applied }),
+			...(decided.length > 0 && { excludeJobIds: decided }),
 		});
-		const reason = asString(result.zeroResultReason) ?? "";
 		const facts = new Map(
 			asRecords(result.jobs).map((raw) => [asString(raw.id), jobFacts(raw)]),
 		);
 		const jobs = parseJobs(result)
 			// Never rely on Tsenta alone for this.
-			.filter((job) => !applied.includes(job.id))
+			.filter((job) => !decided.includes(job.id))
 			.map((job) => ({ ...job, ...facts.get(job.id) }));
 		return {
 			jobs,
 			hasMore: result.hasMore === true,
 			emptyMessage: jobs.length
 				? null
-				: applied.length > 0 && !CANNOT_SEARCH.includes(reason)
-					? "Nothing new for this search. Jobs they already applied to are left out."
+				: decided.length > 0 && couldSearch(result)
+					? "Nothing new for this search. Jobs they applied to or passed on are left out."
 					: emptyJobsMessage(result),
+			/** The app then shows the steps for adding one. */
+			needsResume: needsResume(result),
 		};
 	},
 });
@@ -135,7 +176,10 @@ export const getJob = action({
 	args: { ...caller, jobId: v.string() },
 	handler: async (ctx, { jobId, ...args }) => {
 		const callTool = await tsentaForAgent(ctx, args);
-		const result = await callTool("get-job-details", { jobId });
+		const [result, application] = await Promise.all([
+			callTool("get-job-details", { jobId }),
+			applicationFor(ctx, args.userId, callTool, jobId),
+		]);
 		const raw = asRecord(result.job) ?? result;
 		const job = parseJob(raw);
 		if (!job) throw unexpected("get-job-details", raw);
@@ -143,6 +187,7 @@ export const getJob = action({
 		return {
 			...job,
 			...jobFacts(raw),
+			application,
 			description: description
 				? plainText(description).slice(0, MAX_DESCRIPTION)
 				: null,
@@ -165,30 +210,83 @@ export const getProfile = action({
 	},
 });
 
+const MAX_REFUSED = 5;
+
 export const listApplications = action({
-	args: {
-		...caller,
-		filter: v.optional(v.string()),
-		query: v.optional(v.string()),
-		limit: v.number(),
-	},
-	handler: async (ctx, { secret, userId, ...filters }) => {
+	args: { ...caller, query: v.optional(v.string()), limit: v.number() },
+	handler: async (ctx, { secret, userId, query, limit }) => {
 		const callTool = await tsentaForAgent(ctx, { secret, userId });
-		const result = await callTool("list-applications", filters);
-		const rows = result.applications ?? result.items ?? result.rows;
-		if (!Array.isArray(rows)) throw unexpected("list-applications", result);
+		const { applications, refused } = await readApplications(
+			ctx,
+			userId,
+			callTool,
+		);
+		const wanted = query?.trim().toLowerCase();
+		const matches = (row: {
+			title: string | null;
+			companyName: string | null;
+		}) =>
+			!wanted ||
+			`${row.title} ${row.companyName}`.toLowerCase().includes(wanted);
+
+		// One job tried twice is one job: only the latest try counts.
+		const latest = new Map<string, Application>();
+		for (const row of applications) {
+			const key = row.jobId ?? row.id;
+			const known = latest.get(key);
+			if (!known || (!isLive(known) && isLive(row))) latest.set(key, row);
+		}
+		// Refused before there was an application, so Tsenta doesn't list them.
+		const neverStarted = await Promise.all(
+			refused
+				.filter(({ jobId }) => {
+					const row = latest.get(jobId);
+					return !row || !isLive(row);
+				})
+				.slice(0, MAX_REFUSED)
+				.map(async ({ jobId, reason }) => {
+					latest.delete(jobId);
+					try {
+						const result = await callTool("get-job-details", { jobId });
+						const job = parseJob(asRecord(result.job) ?? result);
+						return job && { ...job, jobId, status: NEVER[reason] };
+					} catch {
+						// The posting is gone, and nothing else says what it was.
+						return null;
+					}
+				}),
+		);
+		const rows = [...latest.values()].filter(matches);
+		const group = (stages: Application["stage"][]) => {
+			const all = rows.filter(({ stage }) => stages.includes(stage));
+			return {
+				total: all.length,
+				newest: all.slice(0, limit).map((row) => ({
+					jobId: row.jobId,
+					title: row.title,
+					companyName: row.companyName,
+					status: progressOf(row),
+				})),
+			};
+		};
+		const notSent = group(["failed", "skipped"]);
+		const extra = neverStarted
+			.filter((job) => job !== null)
+			.filter(matches)
+			.map(({ jobId, title, companyName, status }) => ({
+				jobId,
+				title,
+				companyName,
+				status,
+			}));
 		return {
-			applications: asRecords(rows).map((row) => ({
-				id: asString(row.applicationId),
-				jobId: asString(row.listingId),
-				title: asString(row.jobTitle) ?? asString(row.title),
-				companyName: asString(row.companyName) ?? asString(row.company),
-				status: asString(row.statusLabel) ?? asLabel(row.status),
-				statusMessage:
-					asString(asRecord(row.statusMessage)?.title) ??
-					asString(row.statusMessage),
-			})),
-			counts: asRecord(result.counts),
+			sent: group(["sent"]),
+			waitingForThem: group(["resume", "form"]),
+			underway: group(["tailoring", "filling", "sending", "other"]),
+			notSent: {
+				total: notSent.total + extra.length,
+				newest: [...extra, ...notSent.newest],
+			},
 		};
 	},
 });

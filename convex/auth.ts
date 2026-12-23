@@ -27,7 +27,7 @@ export async function requireUser(
 	return userId;
 }
 
-async function findSession(ctx: QueryCtx, sessionToken: string) {
+export async function findSession(ctx: QueryCtx, sessionToken: string) {
 	const tokenHash = await sha256(sessionToken);
 	return await ctx.db
 		.query("sessions")

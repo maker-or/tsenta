@@ -7,6 +7,12 @@ export type AppErrorCode =
 	| "tsenta"
 	/** Tsenta said no, and asking again won't change that. */
 	| "refused"
+	/** The same, for a reason the app has its own words for. */
+	| "job_closed"
+	| "site_unsupported"
+	| "out_of_coins"
+	/** Nothing works until they add a resume on Tsenta. */
+	| "no_resume"
 	| "unavailable"
 	| "busy"
 	| "changed";

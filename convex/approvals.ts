@@ -2,7 +2,7 @@
 import { v } from "convex/values";
 import { env, internalMutation, internalQuery } from "./_generated/server";
 import { appError } from "./lib/errors";
-import { applyPreferences, approvalKind } from "./schema";
+import { applyPreferences, approvalKind, deadEnd } from "./schema";
 
 /** Longer than a call to Tsenta can take. After it, a yes left open was cut off. */
 const IN_PROGRESS_MS = 2 * 60 * 1000;
@@ -35,9 +35,9 @@ export const give = internalMutation({
 		) {
 			throw appError("busy", "This is already on its way.");
 		}
-		// An application is approved or sent once. Only a job can be started again,
-		// after the last try at it was skipped or failed.
-		if (last?.state === "done" && kind !== "apply") {
+		// An application is approved or sent once. A job can be started again, after the
+		// last try at it was skipped or failed, and a resume can be redone.
+		if (last?.state === "done" && kind !== "apply" && kind !== "redo") {
 			throw appError("busy", "This is already done.");
 		}
 		return await ctx.db.insert("approvals", {
@@ -82,6 +82,7 @@ export const settle = internalMutation({
 		),
 		applicationId: v.optional(v.string()),
 		pausesOnForm: v.optional(v.boolean()),
+		reason: v.optional(deadEnd),
 	},
 	handler: async (ctx, { id, ...result }) => {
 		await ctx.db.patch("approvals", id, result);
@@ -99,7 +100,31 @@ export const known = internalQuery({
 			)
 			.order("desc")
 			.take(500);
+		// Only the last press on a job counts.
+		const lastPress = new Map<string, (typeof approvals)[number]>();
+		for (const approval of approvals) {
+			const { kind, target } = approval;
+			if (kind === "apply" && !lastPress.has(target)) {
+				lastPress.set(target, approval);
+			}
+		}
+		// Their settings may have been changed for a job that was then refused, so the
+		// first application after a change is the one that tells them.
+		const settingsChanged: string[] = [];
+		let untold = false;
+		for (const { preferencesBefore, applicationId } of [...approvals].reverse()) {
+			untold ||= preferencesBefore !== undefined;
+			if (untold && applicationId) {
+				settingsChanged.push(applicationId);
+				untold = false;
+			}
+		}
 		return {
+			settingsChanged,
+			/** Newest first. */
+			refused: [...lastPress.values()].flatMap(({ target, state, reason }) =>
+				state === "failed" && reason ? [{ jobId: target, reason }] : [],
+			),
 			pausesOnForm: approvals.flatMap(({ applicationId, pausesOnForm }) =>
 				applicationId && pausesOnForm !== undefined
 					? [{ applicationId, pausesOnForm }]
