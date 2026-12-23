@@ -1,0 +1,1021 @@
+{
+	"get-application-balance": {
+		"readOnly": true,
+		"input": {
+			"type": "object",
+			"properties": {},
+			"required": []
+		}
+	},
+	"get-job-recommendations": {
+		"readOnly": true,
+		"input": {
+			"type": "object",
+			"properties": {
+				"page": {
+					"default": 1,
+					"type": "integer",
+					"minimum": 1,
+					"maximum": 9007199254740991
+				},
+				"limit": {
+					"default": 20,
+					"type": "integer",
+					"minimum": 1,
+					"maximum": 50
+				},
+				"search": {
+					"type": "string"
+				},
+				"excludeSearch": {
+					"type": "string"
+				},
+				"searchScope": {
+					"type": "string",
+					"enum": [
+						"title",
+						"all"
+					]
+				},
+				"datePosted": {
+					"default": "7d",
+					"type": "string",
+					"enum": [
+						"6h",
+						"24h",
+						"1d",
+						"7d",
+						"14d",
+						"30d",
+						"all"
+					]
+				},
+				"jobTypes": {
+					"type": "array",
+					"items": {
+						"type": "string",
+						"enum": [
+							"INTERNSHIP",
+							"ENTRY_LEVEL",
+							"MID_LEVEL",
+							"EXPERIENCED"
+						]
+					}
+				},
+				"workplaceTypes": {
+					"type": "array",
+					"items": {
+						"type": "string",
+						"enum": [
+							"REMOTE",
+							"HYBRID",
+							"ONSITE"
+						]
+					}
+				},
+				"locations": {
+					"type": "array",
+					"items": {
+						"type": "string"
+					}
+				},
+				"needsSponsorship": {
+					"type": "boolean"
+				},
+				"excludeClearance": {
+					"type": "boolean"
+				},
+				"autoApplyOnly": {
+					"type": "boolean"
+				},
+				"classYear": {
+					"type": "string",
+					"enum": [
+						"Freshman",
+						"Sophomore",
+						"Junior",
+						"Senior"
+					]
+				},
+				"internTerms": {
+					"type": "array",
+					"items": {
+						"type": "string"
+					}
+				},
+				"includeDegrees": {
+					"type": "array",
+					"items": {
+						"type": "string",
+						"enum": [
+							"BACHELORS",
+							"MASTERS",
+							"DOCTORATE"
+						]
+					}
+				},
+				"employmentTypes": {
+					"type": "array",
+					"items": {
+						"type": "string",
+						"enum": [
+							"FULL_TIME",
+							"PART_TIME",
+							"CONTRACT"
+						]
+					}
+				},
+				"roleFamilies": {
+					"type": "array",
+					"items": {
+						"type": "string",
+						"enum": [
+							"SOFTWARE_ENGINEERING",
+							"DATA_SCIENCE",
+							"PRODUCT_MANAGEMENT",
+							"DESIGN",
+							"IT_OPERATIONS",
+							"FINANCE",
+							"CONSULTING",
+							"MARKETING",
+							"SALES",
+							"OPERATIONS",
+							"HUMAN_RESOURCES",
+							"MECHANICAL_ENGINEERING",
+							"ELECTRICAL_ENGINEERING",
+							"CIVIL_ENGINEERING",
+							"CHEMICAL_ENGINEERING",
+							"INDUSTRIAL_ENGINEERING",
+							"RESEARCH",
+							"HEALTHCARE",
+							"LEGAL",
+							"EDUCATION",
+							"OTHER"
+						]
+					}
+				},
+				"maxYearsExperience": {
+					"type": "integer",
+					"minimum": 0,
+					"maximum": 9007199254740991
+				},
+				"minSalary": {
+					"type": "number",
+					"minimum": 8000,
+					"maximum": 100000000
+				},
+				"maxSalary": {
+					"type": "number",
+					"minimum": 8000,
+					"maximum": 100000000
+				},
+				"salaryCurrency": {
+					"type": "string",
+					"enum": [
+						"USD",
+						"CAD",
+						"GBP",
+						"EUR",
+						"AUD",
+						"INR"
+					]
+				},
+				"salaryPeriods": {
+					"type": "array",
+					"items": {
+						"type": "string",
+						"enum": [
+							"yearly",
+							"hourly",
+							"weekly",
+							"monthly",
+							"daily"
+						]
+					}
+				},
+				"payListedOnly": {
+					"type": "boolean"
+				},
+				"companyTypes": {
+					"type": "array",
+					"items": {
+						"type": "string",
+						"enum": [
+							"early_startup",
+							"growth_startup",
+							"late_startup",
+							"public_company",
+							"large_enterprise",
+							"mid_size",
+							"small_business",
+							"nonprofit",
+							"government",
+							"education",
+							"staffing_agency"
+						]
+					}
+				},
+				"excludeCompanyTypes": {
+					"type": "array",
+					"items": {
+						"type": "string"
+					}
+				},
+				"companySizes": {
+					"type": "array",
+					"items": {
+						"type": "string",
+						"enum": [
+							"1-10",
+							"11-50",
+							"51-200",
+							"201-500",
+							"501-1000",
+							"1001-2000",
+							"2001-5000",
+							"5001-10000",
+							"10001+"
+						]
+					}
+				},
+				"h1bSponsor": {
+					"type": "boolean"
+				},
+				"sort": {
+					"type": "string",
+					"enum": [
+						"newest",
+						"pay_high",
+						"experience_low",
+						"experience_high"
+					]
+				},
+				"more": {
+					"type": "object",
+					"propertyNames": {
+						"type": "string"
+					},
+					"additionalProperties": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "number"
+							},
+							{
+								"type": "boolean"
+							},
+							{
+								"type": "array",
+								"items": {
+									"type": [
+										"string",
+										"number"
+									]
+								}
+							},
+							{
+								"type": "null"
+							}
+						]
+					}
+				},
+				"excludeJobIds": {
+					"type": "array",
+					"items": {
+						"type": "string"
+					}
+				}
+			},
+			"required": []
+		}
+	},
+	"get-job-details": {
+		"readOnly": true,
+		"input": {
+			"type": "object",
+			"properties": {
+				"jobId": {
+					"type": "string",
+					"minLength": 1
+				}
+			},
+			"required": [
+				"jobId"
+			]
+		}
+	},
+	"get-matching-profile-summary": {
+		"readOnly": true,
+		"input": {
+			"type": "object",
+			"properties": {
+				"resumeProfileId": {
+					"default": null,
+					"type": [
+						"string",
+						"null"
+					]
+				}
+			},
+			"required": []
+		}
+	},
+	"list-resume-profiles": {
+		"readOnly": true,
+		"input": {
+			"type": "object",
+			"properties": {},
+			"required": []
+		}
+	},
+	"get-resume-profile": {
+		"readOnly": true,
+		"input": {
+			"type": "object",
+			"properties": {
+				"resumeProfileId": {
+					"type": "string",
+					"minLength": 1
+				}
+			},
+			"required": [
+				"resumeProfileId"
+			]
+		}
+	},
+	"list-applications": {
+		"readOnly": true,
+		"input": {
+			"type": "object",
+			"properties": {
+				"filter": {
+					"type": "string",
+					"enum": [
+						"all",
+						"submitted",
+						"in_flight",
+						"needs",
+						"failed",
+						"skipped"
+					]
+				},
+				"source": {
+					"type": "string",
+					"enum": [
+						"auto_apply"
+					]
+				},
+				"query": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 999
+				},
+				"fields": {
+					"minItems": 1,
+					"type": "array",
+					"items": {
+						"type": "string",
+						"enum": [
+							"company name",
+							"job title",
+							"job link",
+							"posting text"
+						]
+					}
+				},
+				"page": {
+					"type": "integer",
+					"minimum": 1,
+					"maximum": 9007199254740991
+				},
+				"limit": {
+					"type": "integer",
+					"minimum": 1,
+					"maximum": 100
+				},
+				"includeCounts": {
+					"type": "boolean"
+				},
+				"startDate": {
+					"type": "string",
+					"maxLength": 40
+				},
+				"endDate": {
+					"type": "string",
+					"maxLength": 40
+				},
+				"countBy": {
+					"type": "string",
+					"enum": [
+						"day",
+						"week",
+						"month",
+						"status",
+						"source",
+						"company"
+					]
+				},
+				"sort": {
+					"type": "string",
+					"enum": [
+						"newest",
+						"oldest"
+					]
+				},
+				"groupBy": {
+					"type": "string",
+					"enum": [
+						"company"
+					]
+				}
+			},
+			"required": []
+		}
+	},
+	"list-tracked-applications": {
+		"readOnly": true,
+		"input": {
+			"type": "object",
+			"properties": {
+				"startDate": {
+					"type": "string",
+					"maxLength": 40
+				},
+				"endDate": {
+					"type": "string",
+					"maxLength": 40
+				},
+				"status": {
+					"type": "string",
+					"enum": [
+						"APPLIED",
+						"GHOSTED",
+						"INTERVIEWING",
+						"REJECTED",
+						"OFFER"
+					]
+				},
+				"query": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 120
+				},
+				"page": {
+					"default": 1,
+					"type": "integer",
+					"minimum": 1,
+					"maximum": 9007199254740991
+				},
+				"limit": {
+					"default": 10,
+					"type": "integer",
+					"minimum": 1,
+					"maximum": 10
+				},
+				"order": {
+					"type": "string",
+					"enum": [
+						"newest",
+						"oldest"
+					]
+				},
+				"sort": {
+					"type": "string",
+					"enum": [
+						"newest",
+						"oldest"
+					]
+				},
+				"countBy": {
+					"type": "string",
+					"enum": [
+						"day",
+						"week",
+						"month",
+						"status",
+						"source",
+						"company"
+					]
+				},
+				"minDaysSinceApplied": {
+					"type": "integer",
+					"minimum": 1,
+					"maximum": 180
+				}
+			},
+			"required": []
+		}
+	},
+	"get-profile-status": {
+		"readOnly": true,
+		"input": {
+			"type": "object",
+			"properties": {},
+			"required": []
+		}
+	},
+	"get-apply-preferences": {
+		"readOnly": true,
+		"input": {
+			"type": "object",
+			"properties": {},
+			"required": []
+		}
+	},
+	"set-personal-info": {
+		"readOnly": false,
+		"input": {
+			"type": "object",
+			"properties": {
+				"firstName": {
+					"type": "string",
+					"minLength": 1
+				},
+				"middleName": {
+					"type": "string"
+				},
+				"lastName": {
+					"type": "string",
+					"minLength": 1
+				},
+				"email": {
+					"type": "string",
+					"format": "email",
+					"pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+				},
+				"phone": {
+					"type": "string",
+					"minLength": 1
+				},
+				"address": {
+					"type": "string",
+					"minLength": 1
+				},
+				"city": {
+					"type": "string",
+					"minLength": 1
+				},
+				"state": {
+					"type": "string",
+					"minLength": 1
+				},
+				"country": {
+					"type": "string",
+					"minLength": 1
+				},
+				"zipCode": {
+					"type": "string",
+					"minLength": 1
+				},
+				"county": {
+					"type": "string"
+				},
+				"dateOfBirth": {
+					"type": "string"
+				},
+				"linkedinUrl": {
+					"anyOf": [
+						{
+							"type": "string",
+							"format": "uri"
+						},
+						{
+							"type": "string",
+							"enum": [
+								"",
+								"\"\"",
+								"null"
+							]
+						},
+						{
+							"type": "null"
+						}
+					]
+				},
+				"githubUrl": {
+					"anyOf": [
+						{
+							"type": "string",
+							"format": "uri"
+						},
+						{
+							"type": "string",
+							"enum": [
+								"",
+								"\"\"",
+								"null"
+							]
+						},
+						{
+							"type": "null"
+						}
+					]
+				},
+				"website": {
+					"anyOf": [
+						{
+							"type": "string",
+							"format": "uri"
+						},
+						{
+							"type": "string",
+							"enum": [
+								"",
+								"\"\"",
+								"null"
+							]
+						},
+						{
+							"type": "null"
+						}
+					]
+				},
+				"title": {
+					"type": "string"
+				},
+				"summary": {
+					"type": "string"
+				},
+				"resumeProfileId": {
+					"type": "string",
+					"minLength": 1
+				}
+			},
+			"required": []
+		}
+	},
+	"set-work-authorization": {
+		"readOnly": false,
+		"input": {
+			"type": "object",
+			"properties": {
+				"countryCode": {
+					"type": "string",
+					"minLength": 2,
+					"maxLength": 2,
+					"pattern": "^[A-Z]{2}$"
+				},
+				"isAuthorizedToWork": {
+					"type": "boolean"
+				},
+				"visaType": {
+					"type": "string",
+					"enum": [
+						"F-1",
+						"H-1B",
+						"H-2B",
+						"H-4 EAD",
+						"OPT",
+						"CPT",
+						"J-1",
+						"L-1",
+						"L-2 EAD",
+						"E-3",
+						"TN",
+						"O-1",
+						"US Citizen",
+						"Permanent Resident",
+						"Other"
+					]
+				},
+				"needsSponsorship": {
+					"type": "boolean"
+				},
+				"optStatus": {
+					"type": "string",
+					"maxLength": 100
+				},
+				"resumeProfileId": {
+					"type": "string",
+					"minLength": 1
+				}
+			},
+			"required": []
+		}
+	},
+	"set-application-preferences": {
+		"readOnly": false,
+		"input": {
+			"type": "object",
+			"properties": {
+				"workPreferences": {
+					"type": "object",
+					"properties": {
+						"canWorkInPerson": {
+							"type": "boolean"
+						},
+						"canRelocate": {
+							"type": "boolean"
+						},
+						"canStartImmediately": {
+							"type": "boolean"
+						},
+						"hasTransportation": {
+							"type": "boolean"
+						},
+						"hasAccommodations": {
+							"type": "boolean"
+						},
+						"hasDriversLicense": {
+							"type": [
+								"boolean",
+								"null"
+							]
+						},
+						"smsOptIn": {
+							"type": [
+								"boolean",
+								"null"
+							]
+						},
+						"noticePeriodDays": {
+							"type": "integer",
+							"minimum": 0,
+							"maximum": 365
+						},
+						"expectedAnnualSalary": {
+							"type": "string"
+						},
+						"expectedHourlySalary": {
+							"type": "string"
+						},
+						"howDidYouHearAboutRole": {
+							"type": [
+								"string",
+								"null"
+							]
+						}
+					},
+					"additionalProperties": false
+				},
+				"backgroundCheck": {
+					"type": "object",
+					"properties": {
+						"hasWorkedForCompanyBefore": {
+							"type": "boolean"
+						},
+						"hasGovernmentClearance": {
+							"type": "boolean"
+						},
+						"hasGovernmentTies": {
+							"type": "boolean"
+						}
+					},
+					"additionalProperties": false
+				},
+				"additionalInfo": {
+					"anyOf": [
+						{
+							"type": "string",
+							"maxLength": 2000
+						},
+						{
+							"type": "null"
+						}
+					]
+				},
+				"resumeProfileId": {
+					"type": "string",
+					"minLength": 1
+				}
+			},
+			"required": []
+		}
+	},
+	"set-apply-preferences": {
+		"readOnly": false,
+		"input": {
+			"type": "object",
+			"properties": {
+				"optimizationMode": {
+					"type": "string",
+					"enum": [
+						"OFF",
+						"HONEST",
+						"AGGRESSIVE",
+						"off",
+						"honest",
+						"aggressive"
+					]
+				},
+				"autoApproveResume": {
+					"type": "boolean"
+				},
+				"reviewBeforeSubmit": {
+					"type": "boolean"
+				},
+				"resumeInstructions": {
+					"type": "string",
+					"maxLength": 1000
+				}
+			},
+			"required": []
+		}
+	},
+	"apply-to-job": {
+		"readOnly": false,
+		"input": {
+			"type": "object",
+			"properties": {
+				"jobId": {
+					"type": "string",
+					"minLength": 1
+				},
+				"jobIds": {
+					"minItems": 1,
+					"type": "array",
+					"items": {
+						"type": "string",
+						"minLength": 1
+					}
+				},
+				"url": {
+					"type": "string",
+					"format": "uri"
+				},
+				"jobDescription": {
+					"type": "string",
+					"maxLength": 10000
+				},
+				"optimizationModeOverride": {
+					"type": "string",
+					"enum": [
+						"OFF",
+						"HONEST",
+						"AGGRESSIVE"
+					]
+				},
+				"resumeProfileId": {
+					"type": "string",
+					"minLength": 1
+				},
+				"sendWithoutReview": {
+					"type": "boolean"
+				}
+			},
+			"required": []
+		}
+	},
+	"get-application-status": {
+		"readOnly": false,
+		"input": {
+			"type": "object",
+			"properties": {
+				"applicationId": {
+					"type": "string",
+					"minLength": 1
+				},
+				"include": {
+					"type": "array",
+					"items": {
+						"type": "string",
+						"enum": [
+							"optimizedProfile",
+							"coverLetterHtml",
+							"coverLetterText",
+							"resumePdfUrl"
+						]
+					}
+				}
+			},
+			"required": [
+				"applicationId"
+			]
+		}
+	},
+	"approve-application": {
+		"readOnly": false,
+		"input": {
+			"type": "object",
+			"properties": {
+				"applicationId": {
+					"type": "string",
+					"minLength": 1
+				},
+				"sendWithoutReview": {
+					"type": "boolean"
+				}
+			},
+			"required": [
+				"applicationId"
+			]
+		}
+	},
+	"regenerate-resume": {
+		"readOnly": false,
+		"input": {
+			"type": "object",
+			"properties": {
+				"applicationId": {
+					"type": "string",
+					"minLength": 1
+				},
+				"instructions": {
+					"type": "string",
+					"maxLength": 1000
+				},
+				"applyToFuture": {
+					"type": "boolean"
+				}
+			},
+			"required": [
+				"applicationId"
+			]
+		}
+	},
+	"skip-optimization": {
+		"readOnly": false,
+		"input": {
+			"type": "object",
+			"properties": {
+				"applicationId": {
+					"type": "string",
+					"minLength": 1
+				}
+			},
+			"required": [
+				"applicationId"
+			]
+		}
+	},
+	"get-application-review": {
+		"readOnly": true,
+		"input": {
+			"type": "object",
+			"properties": {
+				"applicationId": {
+					"type": "string",
+					"minLength": 1
+				}
+			},
+			"required": [
+				"applicationId"
+			]
+		}
+	},
+	"submit-application-review": {
+		"readOnly": false,
+		"input": {
+			"type": "object",
+			"properties": {
+				"applicationId": {
+					"type": "string",
+					"minLength": 1
+				},
+				"decision": {
+					"type": "string",
+					"enum": [
+						"approve",
+						"reject"
+					]
+				},
+				"proposalId": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 64
+				},
+				"edits": {
+					"type": "object",
+					"propertyNames": {
+						"type": "string"
+					},
+					"additionalProperties": {}
+				}
+			},
+			"required": [
+				"applicationId",
+				"decision"
+			]
+		}
+	},
+	"stop-applications": {
+		"readOnly": false,
+		"input": {
+			"type": "object",
+			"properties": {
+				"applicationIds": {
+					"minItems": 1,
+					"maxItems": 50,
+					"type": "array",
+					"items": {
+						"type": "string",
+						"minLength": 1
+					}
+				}
+			},
+			"required": [
+				"applicationIds"
+			]
+		}
+	},
+	"get-evaluation-summary": {
+		"readOnly": true,
+		"input": {
+			"type": "object",
+			"properties": {},
+			"required": []
+		}
+	}
+}

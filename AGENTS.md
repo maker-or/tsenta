@@ -100,7 +100,13 @@ Convex tables without a reason to.
 - `convex/auth.ts` — sign-in with Tsenta's emailed 6-digit code, sessions,
   `requireUser`. Every public function takes `sessionToken` and checks it.
 - `convex/lib/tsenta.ts` — the only file that calls Tsenta. Refreshes the
-  hourly access token. Its `ReadTool` list is read-only on purpose.
+  hourly access token. `tsentaFor` only reads (`ReadTool`), `saveToProfile` saves
+  the person's own answers, and `runApproved` is the only way to act: it takes
+  the id of a recorded approval, not a job.
+- `convex/applications.ts` — the steps of applying, and `convex/approvals.ts` —
+  the yes behind each. See "Applying" below.
+- `convex/sandbox.ts`, `convex/http.ts`, `convex/lib/sandbox/` — our stand-in
+  for Tsenta, so building and testing never uses real applications. See below.
 - `convex/lib/crypto.ts` — AES-256-GCM. Tsenta access token, refresh token, and
   client id are always stored encrypted; the browser never receives them.
   Session tokens are stored as SHA-256 hashes.
@@ -109,12 +115,81 @@ Convex tables without a reason to.
 - `src/components/session.tsx`, `sign-in.tsx`, `dashboard-data.tsx` — the client
   side of the above.
 
+### Applying
+
+Apply → missing details → tailored resume, compared with the original → filled
+form, every answer editable → the last Apply.
+
+- Only a press of a button is a yes, never Mochi reading a message. Each press
+  writes one row in `approvals` (apply, resume, submit or stop) for one job or
+  application. The server uses it once, right before calling Tsenta.
+- A yes is for what was on screen: the browser sends back a fingerprint (`seen`)
+  of the resume or form, and the server refuses if it is different by then.
+- Some employers' forms can't pause. There, approving the resume sends it, so
+  the button says "Approve and send".
+- Starting an application turns on Tsenta's "review before submit" and turns off
+  automatic resume approval for that person. Never pass `sendWithoutReview`.
+- Tsenta guesses that a new person may work in the US without sponsorship, so the
+  app asks before their first application.
+- `convex/lib/profileQuestions.ts`, `resumeDiff.ts` and `employerForm.ts` turn
+  what Tsenta sends into questions, a comparison and a form.
+- `src/components/use-applications.ts` holds the state and checks Tsenta while
+  something is moving. `application-timeline.tsx` is the whole flow for one job,
+  used in the dashboard's job panel; `application-review.tsx` has its reviews.
+- In the chat, one application is one turn from Mochi. `chat-applications.tsx`
+  decides which turn each one belongs to, and `application-steps.tsx` draws it:
+  questions, the tailored resume to open and approve, then Review and Send. Steps
+  are only added; a finished one greys out. While work is under way the thinking
+  cloud is the only sign: Tsenta's own steps are never listed there, by choice.
+- The chat asks only what Mochi can't answer, one question at a time
+  (`question-steps.tsx`, on Fluid's `AskUserQuestions`, with Fluid's date picker
+  for dates). The whole form is only ever in the side panel, behind Review.
+- Salaries are asked in LPA (`salaryField` in `src/lib/inline-form.ts`).
+  `employerForm.ts` finds employers' text fields that really ask for a salary or
+  a date, gives the person the right control, and writes the answer back as text:
+  "12.5 LPA" (or 1250000 where the field is an amount) and "11 January 2027". A
+  field that names its own unit, like USD, is left as it is.
+- Mochi's "I'm on it" is held back until the application has really started, and
+  replaced by the reason if it didn't. A press never ends in nothing: it shows a
+  step, the thinking cloud, or why there is neither. "Try again" shows only when
+  it could work: the server marks a final no with the `refused` error code.
+- `approvals.give` refuses a second yes for something already done.
+
+### The Tsenta sandbox
+
+`TSENTA_MODE` in Convex picks where tools run: `sandbox` (our stand-in) or `live`
+(the real Tsenta). It is required, so no deployment picks one by accident. Keep
+development on `sandbox`. **Don't switch to `live` without the user saying so:**
+their real applications are saved for the final test. Sign-in always uses the
+real Tsenta, because it proves who the person is and costs nothing.
+
+The stand-in has made-up jobs and a made-up person (Sam Rivera), the same paths,
+errors and statuses as Tsenta, and Tsenta's own published input rules
+(`schemas.json`). Waits are seconds, not minutes. A new person starts with 25
+applications and a profile missing its address, ZIP code and preferences. Each
+job shows a different path:
+
+| Job | What happens |
+| --- | --- |
+| Frontend Engineer, Lanternfield | Can pause on the filled form, nothing left to answer |
+| Product Engineer, Pebble & Oak | Always pauses: three required questions left |
+| Design Engineer, Marlow Studio | Can't pause: approving the resume sends it |
+| Full Stack Engineer, Northbay Freight | Fails on the last step and refunds |
+| UI Engineer, Cinder Analytics | Refused: posting closed |
+| Web Developer, City of Fernhill | Refused: Tsenta doesn't support the system |
+
+`bunx convex run sandbox:reset` starts everyone over; add `'{"remaining": 0}'` to
+test running out. What it answers to reads was checked against real replies. What
+it answers to applying, approving, sending and skipping is still a guess, listed at
+the top of `convex/lib/sandbox/tools.ts`: check it with one real application. It
+has no PDF, cover letter, inbox or rate limits, and answers an option it doesn't
+handle with an error instead of ignoring it.
+
 Rules:
 
 - Never log or return tokens, codes, or raw Tsenta responses. Log field names.
 - Applications are real. Applying needs the person's recorded yes for that
-  exact job, checked on the server and not only in a prompt. Until that exists,
-  `APPLY_ENABLED` in `application-timeline.tsx` stays `false`.
+  exact job, checked on the server and not only in a prompt.
 - Never show a failed or missing number as zero.
 
 Environment: `.env.local` holds `CONVEX_DEPLOYMENT` and `VITE_CONVEX_URL` (the
@@ -138,9 +213,11 @@ in `node_modules/eve/docs/` before changing it.
   add `localDev()`: it can open every user's chat.
 - `agent/tools/*.ts` — one file per tool. The user always comes from the session,
   never from the model's input.
+- Mochi's job searches leave out jobs the person has applied to or is applying to
+  (`findJobs` in `convex/agent.ts`). Failed and skipped ones still show.
 - `convex/agent.ts` — what those tools call. It needs `AGENT_SECRET`, so Tsenta
-  tokens never leave Convex. Read-only: applying needs an approval recorded on
-  the server first.
+  tokens never leave Convex. Read-only: `offer_application` only shows a job with
+  its Apply button, and the person's press does the rest.
 
 Server-only secrets for the agent, in `.env.local` and on Vercel:
 `AI_GATEWAY_API_KEY` (`ANTHROPIC_API_KEY` for Haiku) and `AGENT_SECRET` (the same value as in Convex). Never give
@@ -151,6 +228,12 @@ The interface:
 - `src/components/agent-chat.tsx` — the conversation, on `useEveAgent` from
   `eve/react` with the session token as `auth.bearer`. Fluid's `MessageScroller`,
   `ChatMessage` and `InputMessage`; what `find_jobs` returns shows as job cards.
+- `src/components/inline-form.tsx` — a form drawn from Fluid's fields, used in the
+  side panel. In the chat, the questions Mochi asks with the `show_form` tool are
+  shown by `question-steps.tsx`, one at a time. The kinds of field, and the checks both the
+  browser and the tool run on the answers, are in `src/lib/inline-form.ts`; the
+  guide Mochi picks them with is in the tool's description. To add a kind, change
+  all three. The form only collects answers, nothing is saved to Tsenta.
 - `src/components/mochi-thinking.tsx` — the cloud with three dots, our own design
   in place of Fluid's `ThinkingIndicator`. It is the only sign that Mochi is
   working: tool steps are not shown, by choice. Mochi's two greens, with a dot

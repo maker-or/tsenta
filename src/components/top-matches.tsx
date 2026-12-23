@@ -1,11 +1,6 @@
 import { motion, useReducedMotion } from "motion/react";
 import { type ComponentProps, type MouseEvent, useState } from "react";
-import {
-	APPLY_ENABLED,
-	ApplicationButton,
-	isApplying,
-	type useApplications,
-} from "@/components/application-timeline";
+import { ApplicationButton } from "@/components/application-timeline";
 import { useDashboard, useJobs } from "@/components/dashboard-data";
 import { jobSubtitle, MatchLogo } from "@/components/job-detail-panel";
 import { LoadError } from "@/components/load-error";
@@ -19,6 +14,7 @@ import {
 	CardTitle,
 } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { type Applications, canApply } from "@/components/use-applications";
 import { fontWeights } from "@/lib/font-weight";
 import { typeClass, useSizeContext } from "@/lib/size-context";
 import { spring } from "@/lib/springs";
@@ -79,7 +75,7 @@ export function TopMatches({
 }: {
 	browsing: boolean;
 	onBrowse: () => void;
-	applications: ReturnType<typeof useApplications>;
+	applications: Applications;
 }) {
 	const { size } = useSizeContext();
 	const { jobs: jobsPart, reload } = useDashboard();
@@ -87,7 +83,7 @@ export function TopMatches({
 	const {
 		selectedMatchId,
 		showTimeline,
-		progress,
+		stateOf,
 		select,
 		apply,
 		applyAll,
@@ -121,7 +117,7 @@ export function TopMatches({
 	const rows = candidates.filter(
 		(job) => !passed.includes(job.id) || changes[job.id] === "exit",
 	);
-	const available = matches.filter((job) => !isApplying(progress[job.id]));
+	const available = matches.filter((job) => canApply(stateOf(job.id).stage));
 
 	return (
 		<section
@@ -140,7 +136,7 @@ export function TopMatches({
 					<Button
 						variant="primary"
 						size="default"
-						disabled={!APPLY_ENABLED || !available.length}
+						disabled={!available.length}
 						onClick={() => applyAll(available.map((job) => job.id))}
 					>
 						Apply all
@@ -167,7 +163,6 @@ export function TopMatches({
 			)}
 			<CardGroup orientation="inline">
 				{rows.map((match) => {
-					const step = progress[match.id];
 					return (
 						<MatchRow
 							change={changes[match.id]}
@@ -193,7 +188,7 @@ export function TopMatches({
 							</CardHeader>
 							<CardFooter className="pr-2.5 @max-[400px]:col-start-2 @max-[400px]:ml-0">
 								<ApplicationButton
-									step={step}
+									stage={stateOf(match.id).stage}
 									onClick={() => apply(match.id)}
 								/>
 								<Button

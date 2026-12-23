@@ -36,16 +36,31 @@ function shownGreeting(context: unknown) {
 	return isGreetingId(id) ? id : undefined;
 }
 
+/** The message is the app's own, sent because they pressed a job's Apply button. */
+function pressedApply(context: unknown) {
+	return (
+		!!context &&
+		typeof context === "object" &&
+		"pressedApply" in context &&
+		context.pressedApply === true
+	);
+}
+
+const PRESSED_APPLY =
+	"From the app: they pressed the Apply button for the job in this message, and the app is now working on it. The button and the job are already on their screen, so use no tools and don't mention the button. Say in one short sentence that you are on it, and that they will check everything before it is sent. It has not been sent yet.";
+
 export default eveChannel({
 	auth: [appSession],
 	onMessage(ctx) {
 		const auth = defaultEveAuth(ctx);
 		const greeting = shownGreeting(ctx.eve.clientContext);
-		// Nothing else a browser sends as context reaches the model. The greeting
-		// itself is our own text: the browser only says which one.
+		// Nothing else a browser sends as context reaches the model. The words are
+		// our own: the browser only says which greeting, and that Apply was pressed.
 		return {
 			auth,
-			clientContext: [],
+			clientContext: pressedApply(ctx.eve.clientContext)
+				? [PRESSED_APPLY]
+				: [],
 			history: greeting && [
 				{
 					id: greeting,

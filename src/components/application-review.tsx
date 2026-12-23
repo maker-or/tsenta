@@ -1,0 +1,559 @@
+import { useAction } from "convex/react";
+import type { FunctionReturnType } from "convex/server";
+import { type ReactNode, useCallback, useEffect, useId, useState } from "react";
+import { OWN_HOVER } from "@/components/chat-row";
+import type { JobMatch } from "@/components/dashboard-data";
+import { InlineForm } from "@/components/inline-form";
+import { LoadError } from "@/components/load-error";
+import { errorCode, errorMessage, useSession } from "@/components/session";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Tabs, TabsItem, TabsPanel } from "@/components/ui/tabs";
+import type {
+	ApplicationState,
+	Applications,
+} from "@/components/use-applications";
+import { fontWeights } from "@/lib/font-weight";
+import { typeClass, useSizeContext } from "@/lib/size-context";
+import { cn } from "@/lib/utils";
+import { api } from "../../convex/_generated/api";
+
+type Resume = FunctionReturnType<typeof api.applications.resume>["resume"];
+type Entry = Resume["sections"][number]["entries"][number];
+type Line = Entry["lines"][number];
+
+export function Problem({ children }: { children: ReactNode }) {
+	const { size } = useSizeContext();
+	return (
+		<p
+			role="alert"
+			className={cn(typeClass("body", size), "text-destructive empty:hidden")}
+		>
+			{children}
+		</p>
+	);
+}
+
+export function Note({ children }: { children: ReactNode }) {
+	const { size } = useSizeContext();
+	return (
+		<p className={cn(typeClass("body", size), "text-muted-foreground")}>
+			{children}
+		</p>
+	);
+}
+
+function Loading({ label }: { label: string }) {
+	return (
+		<div aria-busy="true" className="flex flex-col gap-2">
+			<span className="sr-only">{label}</span>
+			<Skeleton className="h-4 w-11/12" />
+			<Skeleton className="h-4 w-3/4" />
+			<Skeleton className="h-4 w-5/6" />
+		</div>
+	);
+}
+
+/** Loads what the person is about to say yes to. */
+export function useReview<T>(
+	load: (args: { sessionToken: string; applicationId: string }) => Promise<T>,
+	applicationId: string,
+) {
+	const { token } = useSession();
+	const [data, setData] = useState<T | null>(null);
+	const [error, setError] = useState<string | null>(null);
+	const [attempt, setAttempt] = useState(0);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: a new attempt loads again.
+	useEffect(() => {
+		let current = true;
+		setError(null);
+		load({ sessionToken: token, applicationId }).then(
+			(next) => current && setData(next),
+			(cause) => current && setError(errorMessage(cause)),
+		);
+		return () => {
+			current = false;
+		};
+	}, [load, token, applicationId, attempt]);
+	const reload = useCallback(() => {
+		setData(null);
+		setAttempt((count) => count + 1);
+	}, []);
+	return { data, error, reload };
+}
+
+/** Runs one of the review buttons, and shows only that one as busy. */
+export function useDecision(applications: Applications, reload: () => void) {
+	const { token } = useSession();
+	const stop = useAction(api.applications.stop);
+	const [doing, setDoing] = useState<"yes" | "skip" | null>(null);
+	const [problem, setProblem] = useState<string | null>(null);
+	async function decide(which: "yes" | "skip", act: () => Promise<unknown>) {
+		if (doing) return;
+		setDoing(which);
+		setProblem(null);
+		try {
+			await act();
+		} catch (error) {
+			setProblem(errorMessage(error));
+			if (errorCode(error) === "changed") reload();
+		}
+		// It may have gone through even when the answer got lost.
+		await applications.refresh();
+		setDoing(null);
+	}
+	return {
+		doing,
+		problem,
+		decide,
+		skip: (applicationId: string) =>
+			decide("skip", () => stop({ sessionToken: token, applicationId })),
+	};
+}
+
+/** Questions Tsenta needs answered before it can apply anywhere. */
+export function DetailsReview({
+	applications,
+}: {
+	applications: Applications;
+}) {
+	const { size } = useSizeContext();
+	const { details, answerDetails, dropDetails } = applications;
+	const [sending, setSending] = useState(false);
+	const [problem, setProblem] = useState<string | null>(null);
+	if (!details) return null;
+	const [group] = details.groups;
+	if (!group) {
+		return (
+			<div className="flex flex-col items-start gap-3">
+				<Note>
+					Tsenta also needs: {details.unknown.join(", ")}. Add it to your
+					profile on Tsenta, then apply again.
+				</Note>
+				<Button variant="secondary" size="compact" onClick={dropDetails}>
+					Got it
+				</Button>
+			</div>
+		);
+	}
+	const number = details.total - details.groups.length + 1;
+	return (
+		<div className="flex flex-col gap-5">
+			<div>
+				<h4
+					className={cn(typeClass("subtitle", size), "text-foreground")}
+					style={{ fontVariationSettings: fontWeights.semibold }}
+				>
+					{group.title}
+				</h4>
+				<Note>
+					{details.total > 1 && `${number} of ${details.total}. `}
+					Saved to your Tsenta profile, so you answer once.
+				</Note>
+			</div>
+			<InlineForm
+				key={group.id}
+				fields={group.fields}
+				sending={sending}
+				skipLabel="Not now"
+				onSkip={dropDetails}
+				onSubmit={async (answers) => {
+					setSending(true);
+					setProblem(null);
+					try {
+						await answerDetails(group, JSON.stringify(answers));
+					} catch (error) {
+						setProblem(errorMessage(error));
+					}
+					setSending(false);
+				}}
+			/>
+			<Problem>{problem}</Problem>
+		</div>
+	);
+}
+
+// Two shades of one color, like the mascots: Mochi's green for what is new, and an
+// orange to match for what was taken out. The text is a step darker than Mochi's
+// outline, so it stays readable at this size.
+const MARK = "rounded-sm box-decoration-clone px-1 py-0.5 no-underline";
+const ADDED =
+	"bg-[#d5f2e5] text-[#12724f] dark:bg-[#173f31] dark:text-[#93d3b9]";
+const REMOVED =
+	"bg-[#ffe6d5] text-[#b8430a] dark:bg-[#4a2611] dark:text-[#ffb68a]";
+
+function Pieces({ line, marked }: { line: Line; marked: boolean }) {
+	return line.pieces.map((piece, index) => {
+		const space = index > 0 ? " " : "";
+		if (piece.change === "removed") {
+			return marked ? (
+				// biome-ignore lint/suspicious/noArrayIndexKey: the pieces never move.
+				<span key={index}>
+					{space}
+					<del className={cn(MARK, REMOVED)}>
+						<span className="sr-only">Removed: </span>
+						{piece.text}
+					</del>
+				</span>
+			) : null;
+		}
+		return (
+			// biome-ignore lint/suspicious/noArrayIndexKey: the pieces never move.
+			<span key={index}>
+				{space}
+				{marked && piece.change === "added" ? (
+					<ins className={cn(MARK, ADDED)}>
+						<span className="sr-only">Added: </span>
+						{piece.text}
+					</ins>
+				) : (
+					piece.text
+				)}
+			</span>
+		);
+	});
+}
+
+function ResumeSections({
+	resume,
+	only,
+}: {
+	resume: Resume;
+	/** Just what is different, or the resume as it will be sent. */
+	only: "changes" | "result";
+}) {
+	const { size } = useSizeContext();
+	const marked = only === "changes";
+	const linesOf = (entry: Entry) =>
+		marked
+			? entry.leftOut
+				? []
+				: entry.added
+					? entry.lines
+					: entry.lines.filter((line) => line.change !== "same")
+			: entry.lines.filter((line) => line.change !== "removed");
+	return (
+		<div className={cn("flex flex-col gap-5", typeClass("body", size))}>
+			{resume.sections.map(({ title, entries }) => {
+				const shown = entries.filter((entry) =>
+					marked
+						? entry.leftOut || entry.added || linesOf(entry).length > 0
+						: !entry.leftOut,
+				);
+				if (!shown.length) return null;
+				return (
+					<section key={title} className="flex flex-col gap-3">
+						<h5 className="text-muted-foreground">{title}</h5>
+						{shown.map((entry, index) => {
+							const lines = linesOf(entry);
+							return (
+								<div
+									// biome-ignore lint/suspicious/noArrayIndexKey: entries never move.
+									key={index}
+									className="flex flex-col gap-1"
+								>
+									{entry.heading && (
+										<div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+											<h6
+												className="text-foreground"
+												style={{ fontVariationSettings: fontWeights.semibold }}
+											>
+												{entry.heading}
+											</h6>
+											{marked && (entry.leftOut || entry.added) && (
+												<Badge
+													variant="solid"
+													color={entry.added ? "green" : "orange"}
+												>
+													{entry.added ? "Added" : "Left out"}
+												</Badge>
+											)}
+										</div>
+									)}
+									{!marked && entry.detail && (
+										<p className="text-muted-foreground">{entry.detail}</p>
+									)}
+									{lines.length > 0 && (
+										<ul className="flex flex-col gap-1.5">
+											{lines.map((line, lineIndex) => (
+												<li
+													// biome-ignore lint/suspicious/noArrayIndexKey: lines never move.
+													key={lineIndex}
+													className="break-words text-foreground leading-relaxed"
+												>
+													{marked && line.change === "reordered" && (
+														<span className="text-muted-foreground">
+															New order:{" "}
+														</span>
+													)}
+													<Pieces line={line} marked={marked} />
+												</li>
+											))}
+										</ul>
+									)}
+								</div>
+							);
+						})}
+					</section>
+				);
+			})}
+		</div>
+	);
+}
+
+/** The tailored resume against the original, and the person's yes or no. */
+export function ResumeReview({
+	job,
+	applicationId,
+	applications,
+}: {
+	job: JobMatch;
+	applicationId: string;
+	applications: Applications;
+}) {
+	const { token } = useSession();
+	const id = useId();
+	const [tab, setTab] = useState(0);
+	const { data, error, reload } = useReview(
+		useAction(api.applications.resume),
+		applicationId,
+	);
+	const approve = useAction(api.applications.approveResume);
+	const { doing, problem, decide, skip } = useDecision(applications, reload);
+
+	if (error) return <LoadError message={error} onRetry={reload} />;
+	if (!data) {
+		return (
+			<>
+				<Problem>{problem}</Problem>
+				<Loading label="Loading your resume" />
+			</>
+		);
+	}
+	const { resume, seen, approvingSends } = data;
+	return (
+		<div className="flex flex-col gap-4">
+			<Tabs selectedIndex={tab} onSelect={setTab} idPrefix={id}>
+				<TabsItem
+					index={0}
+					label={resume.changes ? `Changes (${resume.changes})` : "Changes"}
+				/>
+				<TabsItem index={1} label="Full resume" />
+			</Tabs>
+			<TabsPanel index={0} selectedIndex={tab} idPrefix={id}>
+				{resume.changes ? (
+					<ResumeSections resume={resume} only="changes" />
+				) : (
+					<Note>Nothing changed. This is your resume as it was.</Note>
+				)}
+			</TabsPanel>
+			<TabsPanel index={1} selectedIndex={tab} idPrefix={id}>
+				<ResumeSections resume={resume} only="result" />
+			</TabsPanel>
+			{/* Stays in sight however long the resume is. */}
+			<div className="sticky bottom-0 z-20 flex flex-col gap-3 bg-surface-1 pt-3 pb-1">
+				{approvingSends && (
+					<Note>
+						This employer’s form can’t pause for you to check it. Approving
+						sends your application to {job.companyName}.
+					</Note>
+				)}
+				<Problem>{problem}</Problem>
+				<div className="flex flex-wrap justify-end gap-2">
+					<Button
+						variant="ghost"
+						className={OWN_HOVER}
+						loading={doing === "skip"}
+						disabled={doing !== null}
+						onClick={() => skip(applicationId)}
+					>
+						Skip this job
+					</Button>
+					<Button
+						loading={doing === "yes"}
+						disabled={doing !== null}
+						onClick={() =>
+							decide("yes", () =>
+								approve({ sessionToken: token, applicationId, seen }),
+							)
+						}
+					>
+						{approvingSends ? "Approve and send" : "Approve resume"}
+					</Button>
+				</div>
+			</div>
+		</div>
+	);
+}
+
+/** The filled form, every answer editable, and the last Apply. */
+export function FormReview({
+	job,
+	applicationId,
+	applications,
+	inPanel = false,
+}: {
+	job: JobMatch;
+	applicationId: string;
+	applications: Applications;
+	/** Opened from the chat, where the open questions were already asked. */
+	inPanel?: boolean;
+}) {
+	const { size } = useSizeContext();
+	const { token } = useSession();
+	const { data, error, reload } = useReview(
+		useAction(api.applications.form),
+		applicationId,
+	);
+	const submit = useAction(api.applications.submit);
+	const { doing, problem, decide, skip } = useDecision(applications, reload);
+
+	if (error) return <LoadError message={error} onRetry={reload} />;
+	if (!data) {
+		return (
+			<>
+				<Problem>{problem}</Problem>
+				<Loading label="Loading the application form" />
+			</>
+		);
+	}
+	const { fields, fixed, blocked, seen } = data;
+	const draft = applications.drafts[applicationId];
+	const unanswered = fields.filter(
+		(field) => !field.optional && field.initial === undefined,
+	).length;
+	return (
+		<div className="flex flex-col gap-5">
+			<Note>
+				{inPanel
+					? "This is what your application says. Change anything you like."
+					: unanswered > 0
+						? `${unanswered === 1 ? "One question needs" : `${unanswered} questions need`} your answer. Check the rest and change anything you like.`
+						: fields.length
+							? "Check your answers and change anything you like."
+							: "The form asked nothing beyond your profile."}{" "}
+				{inPanel ? "Send" : "Apply"} sends it to {job.companyName}.
+			</Note>
+			{fixed.length > 0 && (
+				<dl className={cn("flex flex-col gap-3", typeClass("body", size))}>
+					{fixed.map(({ label, value }) => (
+						<div key={label}>
+							<dt className="text-muted-foreground">{label}</dt>
+							<dd className="whitespace-pre-wrap break-words">{value}</dd>
+						</div>
+					))}
+				</dl>
+			)}
+			{blocked.length > 0 ? (
+				<>
+					<Note>
+						This form also needs something you can only add on Tsenta:{" "}
+						{blocked.join(", ")}.
+					</Note>
+					<Button
+						variant="ghost"
+						className={cn(OWN_HOVER, "self-end")}
+						loading={doing === "skip"}
+						onClick={() => skip(applicationId)}
+					>
+						Skip this job
+					</Button>
+				</>
+			) : (
+				<InlineForm
+					key={seen}
+					fields={fields}
+					initial={Object.fromEntries(
+						fields.map((field) => [
+							field.label,
+							draft && field.label in draft
+								? draft[field.label]
+								: field.initial,
+						]),
+					)}
+					pinned={inPanel}
+					onChange={(answers) => applications.setDraft(applicationId, answers)}
+					sending={doing !== null}
+					submitting={doing === "yes"}
+					submitLabel={inPanel ? "Send" : "Apply"}
+					skipLabel="Skip this job"
+					onSkip={() => skip(applicationId)}
+					onSubmit={(answers) =>
+						decide("yes", () =>
+							submit({
+								sessionToken: token,
+								applicationId,
+								seen,
+								answers: JSON.stringify(answers),
+							}),
+						)
+					}
+				/>
+			)}
+			<Problem>{problem}</Problem>
+		</div>
+	);
+}
+
+/** Why it wasn't sent, and another try. */
+export function FailureNote({
+	job,
+	problem,
+	applicationId,
+	applications,
+}: {
+	job: JobMatch;
+	/** It never started, for this reason. */
+	problem?: ApplicationState["problem"];
+	applicationId?: string;
+	applications: Applications;
+}) {
+	const { size } = useSizeContext();
+	const { token } = useSession();
+	const load = useAction(api.applications.failure);
+	const [reason, setReason] = useState<FunctionReturnType<
+		typeof api.applications.failure
+	> | null>(null);
+	useEffect(() => {
+		if (!applicationId) return;
+		let current = true;
+		load({ sessionToken: token, applicationId }).then(
+			(next) => current && setReason(next),
+			// The heading below already says it wasn't sent.
+			() => {},
+		);
+		return () => {
+			current = false;
+		};
+	}, [load, token, applicationId]);
+	return (
+		<div role="alert" className="flex flex-col items-start gap-3">
+			<div>
+				<h4
+					className={cn(typeClass("subtitle", size), "text-foreground")}
+					style={{ fontVariationSettings: fontWeights.semibold }}
+				>
+					{problem
+						? (problem.title ?? "This didn’t start")
+						: "This wasn’t sent"}
+				</h4>
+				<Note>
+					{problem?.message ??
+						[reason?.title && `${reason.title}.`, reason?.description]
+							.filter(Boolean)
+							.join(" ")}
+				</Note>
+			</div>
+			{(problem ? problem.canRetry : reason?.canReapply) && (
+				<Button
+					variant="secondary"
+					size="compact"
+					onClick={() => applications.begin([job.id])}
+				>
+					Try again
+				</Button>
+			)}
+		</div>
+	);
+}

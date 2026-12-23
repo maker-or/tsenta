@@ -1,0 +1,324 @@
+import { useEffect, useId, useMemo, useState } from "react";
+import { DateInput } from "@/components/inline-form";
+import {
+	type AskUserAnswer,
+	type AskUserQuestion,
+	AskUserQuestions,
+} from "@/components/ui/ask-user-questions";
+import { Button } from "@/components/ui/button";
+import { Field, FieldLabel } from "@/components/ui/field";
+import { fontWeights } from "@/lib/font-weight";
+import { useIcons } from "@/lib/icon-context";
+import {
+	answerProblem,
+	type FormAnswer,
+	type FormAnswers,
+	type FormField,
+	isEmpty,
+} from "@/lib/inline-form";
+import { useShape } from "@/lib/shape-context";
+import { typeClass, useSizeContext } from "@/lib/size-context";
+import { cn } from "@/lib/utils";
+
+/** More than this and typing the answer is quicker than looking for it. */
+const MAX_ROWS = 8;
+const YES_NO = ["Yes", "No"];
+
+function rowsOf({ component, options = [] }: FormField) {
+	if (component === "yes_no" || component === "switch") return YES_NO;
+	return options.length <= MAX_ROWS ? options : [];
+}
+
+const takesSeveral = ({ component, multiple }: FormField) =>
+	component === "checkboxes" || multiple === true;
+
+function readNumber(text: string) {
+	const match = /^(-?\d+(?:\.\d+)?)(k?)$/i.exec(
+		text.replace(/[\s,$€£₹]|(lpa|lakhs?)$/gi, ""),
+	);
+	return match ? Number(match[1]) * (match[2] ? 1000 : 1) : null;
+}
+
+/** What was typed as an answer to this field, or what is wrong with it. */
+function readTyped(
+	field: FormField,
+	typed: string,
+): { value: FormAnswer } | { problem: string } {
+	const text = typed.trim();
+	const { component, options = [] } = field;
+	let value: FormAnswer = text;
+	if (["number", "money", "slider"].includes(component)) {
+		const number = readNumber(text);
+		if (number === null) return { problem: "Enter a number." };
+		value = component === "money" ? Math.round(number) : number;
+	} else if (component === "link" && !/^https?:\/\//i.test(text)) {
+		value = `https://${text}`;
+	} else if (options.length > 0) {
+		const find = (part: string) =>
+			options.find((option) => option.toLowerCase() === part.toLowerCase());
+		const parts = takesSeveral(field)
+			? text
+					.split(",")
+					.map((part) => part.trim())
+					.filter(Boolean)
+			: [text];
+		const found: string[] = [];
+		for (const part of parts) {
+			const option = find(part) ?? (field.allowOther ? part : undefined);
+			if (!option) {
+				const near = options
+					.filter((item) => item.toLowerCase().includes(part.toLowerCase()))
+					.slice(0, 3);
+				return {
+					problem: near.length
+						? `Did you mean ${near.join(", or ")}?`
+						: `“${part}” isn’t one of the choices.`,
+				};
+			}
+			found.push(option);
+		}
+		value = takesSeveral(field) ? found : found[0];
+	}
+	const problem = answerProblem(field, value);
+	return problem ? { problem } : { value };
+}
+
+function placeholderOf(field: FormField) {
+	if (field.placeholder) return field.placeholder;
+	if (field.options?.length) return `e.g. ${field.options[0]}`;
+	return field.hint ?? "Type your answer";
+}
+
+function toQuestion(field: FormField): AskUserQuestion {
+	const rows = rowsOf(field);
+	const title =
+		field.unit && !field.label.includes(field.unit)
+			? `${field.label} (${field.unit})`
+			: field.label;
+	const shared = {
+		id: field.label,
+		skippable: field.optional === true,
+		nextLabel: "Next",
+	};
+	return rows.length > 0
+		? {
+				...shared,
+				title: field.hint ? `${title} (${field.hint})` : title,
+				options: rows.map((row) => ({ id: row, title: row })),
+				multiSelect: takesSeveral(field),
+				allowOther: field.allowOther === true,
+			}
+		: {
+				...shared,
+				title,
+				freeText: true,
+				freeTextMultiline: field.component === "textarea",
+				freeTextPlaceholder: placeholderOf(field),
+				freeTextValidate: (text) => {
+					const read = readTyped(field, text);
+					return "problem" in read ? read.problem : null;
+				},
+			};
+}
+
+function toAnswer(field: FormField, answer: AskUserAnswer | undefined) {
+	if (!answer || answer.skipped) return undefined;
+	const other = answer.otherText?.trim();
+	if (rowsOf(field).length === 0) {
+		const read = other ? readTyped(field, other) : undefined;
+		return read && "value" in read ? read.value : undefined;
+	}
+	if (field.component === "yes_no" || field.component === "switch") {
+		return answer.selectedIds[0] === "Yes";
+	}
+	const chosen = [...answer.selectedIds, ...(other ? [other] : [])];
+	return takesSeveral(field) ? chosen : (other ?? chosen[0]);
+}
+
+/** A date to pick, in a card that looks like Fluid's for the other questions. */
+function DateStep({
+	field,
+	place,
+	value,
+	onChange,
+	onBack,
+	onSkip,
+	onNext,
+}: {
+	field: FormField;
+	/** "Question 1 of 5" */
+	place: string;
+	value: string | undefined;
+	onChange: (value: string | undefined) => void;
+	onBack?: () => void;
+	onSkip?: () => void;
+	onNext: () => void;
+}) {
+	const id = useId();
+	const shape = useShape();
+	const { size } = useSizeContext();
+	const icons = useIcons();
+	const ready = value !== undefined && !answerProblem(field, value);
+	return (
+		<form
+			className={cn(
+				"w-full border border-border bg-card px-4 pt-3.5 pb-2 sm:px-5 sm:pt-4",
+				shape.container,
+			)}
+			onSubmit={(event) => {
+				event.preventDefault();
+				if (ready) onNext();
+			}}
+		>
+			<p className={cn(typeClass("caption", size), "text-muted-foreground")}>
+				{place}
+			</p>
+			<Field className="mt-2">
+				<FieldLabel
+					htmlFor={id}
+					className={cn(typeClass("title", size), "text-foreground")}
+					style={{ fontVariationSettings: fontWeights.semibold }}
+				>
+					{field.label}
+				</FieldLabel>
+				<div className="-mx-2 mt-1 sm:-mx-3">
+					<DateInput
+						field={field}
+						id={id}
+						value={value}
+						invalid={false}
+						onChange={(next) =>
+							onChange(typeof next === "string" ? next : undefined)
+						}
+					/>
+				</div>
+			</Field>
+			<div className="-mx-2 mt-2 flex items-center gap-2 sm:-mx-3">
+				{onBack && (
+					<Button
+						type="button"
+						variant="ghost"
+						size="sm"
+						leadingIcon={icons["arrow-left"]}
+						onClick={onBack}
+					>
+						Back
+					</Button>
+				)}
+				<div className="ml-auto flex gap-2">
+					{onSkip && (
+						<Button type="button" variant="ghost" size="sm" onClick={onSkip}>
+							Skip
+						</Button>
+					)}
+					<Button type="submit" size="sm" disabled={!ready}>
+						Next
+					</Button>
+				</div>
+			</div>
+		</form>
+	);
+}
+
+/** Questions for the person, one at a time, in Fluid's own question card. */
+export function QuestionSteps({
+	fields,
+	skipLabel,
+	skipping = false,
+	onSkip,
+	onComplete,
+}: {
+	fields: FormField[];
+	/** Leaves all of it unanswered. */
+	skipLabel: string;
+	skipping?: boolean;
+	onSkip: () => void;
+	onComplete: (answers: FormAnswers) => void;
+}) {
+	const questions = useMemo(() => fields.map(toQuestion), [fields]);
+	const [index, setIndex] = useState(0);
+	const [given, setGiven] = useState<Record<string, AskUserAnswer>>({});
+	const field = fields[index];
+
+	function finish(all: Record<string, AskUserAnswer>) {
+		onComplete(
+			Object.fromEntries(
+				fields.flatMap((item) => {
+					const value = toAnswer(item, all[item.label]);
+					return value === undefined || isEmpty(value)
+						? []
+						: [[item.label, value]];
+				}),
+			),
+		);
+	}
+
+	function setDate(value: string | undefined, skipped = false) {
+		const next = {
+			...given,
+			[field.label]: {
+				questionId: field.label,
+				selectedIds: [],
+				otherText: value,
+				skipped,
+			},
+		};
+		setGiven(next);
+		return next;
+	}
+
+	function goOn(all: Record<string, AskUserAnswer>) {
+		if (index < fields.length - 1) setIndex(index + 1);
+		else finish(all);
+	}
+
+	// The card takes the cursor when it appears. Someone in the middle of writing
+	// something else keeps it.
+	const [writing] = useState(() => {
+		const active =
+			typeof document === "undefined" ? null : document.activeElement;
+		return active instanceof HTMLTextAreaElement && active.value
+			? active
+			: null;
+	});
+	useEffect(() => writing?.focus({ preventScroll: true }), [writing]);
+
+	return (
+		<div className="flex w-full max-w-[520px] flex-col gap-1">
+			{field?.component === "date" ? (
+				<DateStep
+					key={field.label}
+					field={field}
+					place={`Question ${index + 1} of ${fields.length}`}
+					value={given[field.label]?.otherText}
+					onChange={setDate}
+					onBack={index > 0 ? () => setIndex(index - 1) : undefined}
+					onSkip={
+						field.optional ? () => goOn(setDate(undefined, true)) : undefined
+					}
+					onNext={() => goOn(given)}
+				/>
+			) : (
+				<AskUserQuestions
+					// The cursor is cut in half at the very edge of the text field.
+					className="[&_textarea]:px-1.5!"
+					questions={questions}
+					currentIndex={index}
+					onCurrentIndexChange={setIndex}
+					answers={given}
+					onAnswersChange={setGiven}
+					onComplete={finish}
+				/>
+			)}
+			<Button
+				variant="ghost"
+				size="compact"
+				className="self-start"
+				loading={skipping}
+				onClick={onSkip}
+			>
+				{skipLabel}
+			</Button>
+		</div>
+	);
+}

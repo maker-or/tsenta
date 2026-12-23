@@ -8,30 +8,32 @@ import {
 import { openInteractions } from "eve/events";
 import { useEveAgent } from "eve/react";
 import { AnimatePresence } from "motion/react";
-import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import {
+	Fragment,
+	type ReactNode,
+	useEffect,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
 import { AgentMarkdown } from "@/components/agent-markdown";
 import { hasPendingPrompt, takePendingPrompt } from "@/components/agent-prompt";
-import { useApplications } from "@/components/application-timeline";
+import {
+	ApplyCards,
+	applyMessage,
+	useChatApplications,
+} from "@/components/chat-applications";
 import { ChatRow, ChatText, MochiPicture } from "@/components/chat-row";
 import { ChatScroller } from "@/components/chat-scroller";
 import type { JobMatch } from "@/components/dashboard-data";
 import { useFirstName } from "@/components/first-name";
-import {
-	JobDetailPanel,
-	jobSubtitle,
-	MatchLogo,
-} from "@/components/job-detail-panel";
+import { FormSummary } from "@/components/inline-form";
+import { JobDetailPanel } from "@/components/job-detail-panel";
 import { LoadError } from "@/components/load-error";
 import { MessageActions } from "@/components/message-actions";
+import { MochiThinking } from "@/components/mochi-thinking";
+import { QuestionSteps } from "@/components/question-steps";
 import { useSession } from "@/components/session";
-import { Button } from "@/components/ui/button";
-import {
-	Card,
-	CardDescription,
-	CardGroup,
-	CardHeader,
-	CardTitle,
-} from "@/components/ui/card";
 import {
 	InputMessage,
 	type QueuedMessage,
@@ -42,18 +44,22 @@ import {
 } from "@/components/ui/message-scroller";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
+	type Applications,
+	canApply,
+	useApplications,
+} from "@/components/use-applications";
+import { type FormField, readAnswers, SKIP_FORM } from "@/lib/inline-form";
+import {
 	isGreetingId,
 	MOCHI_GREETINGS,
 	pickGreeting,
 } from "@/lib/mochi-greetings";
-import { typeClass, useSizeContext } from "@/lib/size-context";
 import { cn } from "@/lib/utils";
 import type { api } from "../../convex/_generated/api";
 
 type FoundJobs = FunctionReturnType<typeof api.agent.findJobs>;
 
 const COLUMN = "mx-auto w-full max-w-[720px]";
-const SHOWN_JOBS = 5;
 
 function textOf(message: EveMessage) {
 	return message.parts
@@ -72,6 +78,62 @@ function foundJobs(tool: EveToolPart): FoundJobs["jobs"] {
 	if (tool.name !== "find_jobs" || tool.state !== "completed") return [];
 	const output = tool.output as Partial<FoundJobs> | null | undefined;
 	return Array.isArray(output?.jobs) ? output.jobs : [];
+}
+
+/** The questions in a form Mochi has shown. */
+function formFields(tool: EveToolPart): FormField[] {
+	if (tool.name !== "show_form" || !tool.interaction) return [];
+	const input = tool.input as { fields?: FormField[] } | undefined;
+	return Array.isArray(input?.fields) ? input.fields : [];
+}
+
+/** The job Mochi has put up to apply to. */
+function offeredJob(tool: EveToolPart): JobMatch | null {
+	if (tool.name !== "offer_application" || tool.state !== "completed") {
+		return null;
+	}
+	const output = tool.output as { job?: JobMatch } | null | undefined;
+	return output?.job ?? null;
+}
+
+type Section =
+	| { type: "text"; key: string; text: string }
+	| { type: "apply"; key: string; jobs: JobMatch[] }
+	| { type: "form"; key: string; tool: EveToolPart };
+
+/**
+ * A reply's words and forms in order, then the jobs to apply to as one list.
+ */
+function sectionsOf(
+	message: EveMessage,
+	/** Jobs that are on screen already. */
+	hide: (job: JobMatch) => boolean = () => false,
+): Section[] {
+	const sections: Section[] = [];
+	const offers = new Map<string, JobMatch>();
+	for (const part of message.parts) {
+		if (part.type === "text" && part.text) {
+			const last = sections.at(-1);
+			if (last?.type === "text") last.text += `\n\n${part.text}`;
+			else {
+				sections.push({
+					type: "text",
+					key: `text-${sections.length}`,
+					text: part.text,
+				});
+			}
+		} else if (part.type === "tool" && formFields(part).length > 0) {
+			sections.push({ type: "form", key: part.callId, tool: part });
+		} else if (part.type === "tool") {
+			const job = offeredJob(part);
+			if (job) offers.set(job.id, job);
+		}
+	}
+	for (const job of offers.values()) if (hide(job)) offers.delete(job.id);
+	if (offers.size > 0) {
+		sections.push({ type: "apply", key: "apply", jobs: [...offers.values()] });
+	}
+	return sections;
 }
 
 /** Whether the last thing in a reply is a step, so its words are yet to come. */
@@ -93,80 +155,118 @@ function jobsOf(message: EveMessage): JobMatch[] {
 	);
 }
 
-function JobCards({
-	jobs,
-	selectedId,
-	onSelect,
+type Answer = { interactionId: string; optionId?: string; text?: string };
+
+function ReplyForm({
+	tool,
+	onAnswer,
 }: {
-	jobs: JobMatch[];
-	selectedId: string | null;
-	onSelect: (id: string | null) => void;
+	tool: EveToolPart;
+	onAnswer: (answer: Answer) => Promise<unknown>;
 }) {
-	const { size } = useSizeContext();
-	const [showAll, setShowAll] = useState(false);
+	const [sending, setSending] = useState(false);
+	const [failed, setFailed] = useState(false);
+	const { interaction } = tool;
+	const fields = useMemo(() => formFields(tool), [tool]);
+	if (!interaction) return null;
+	const { interactionId, answer } = interaction;
+
+	if (interaction.status === "settled") {
+		const answers = readAnswers(fields, answer?.text);
+		if (answers) return <FormSummary fields={fields} answers={answers} />;
+		return answer?.optionId === SKIP_FORM ? (
+			<p className="text-muted-foreground">Skipped</p>
+		) : null;
+	}
+
+	async function respond(value: Omit<Answer, "interactionId">) {
+		setSending(true);
+		setFailed(false);
+		try {
+			await onAnswer({ interactionId, ...value });
+		} catch {
+			setFailed(true);
+		}
+		setSending(false);
+	}
+
 	return (
-		<div className="flex flex-col gap-2">
-			<CardGroup orientation="inline">
-				{(showAll ? jobs : jobs.slice(0, SHOWN_JOBS)).map((job) => (
-					<Card
-						key={job.id}
-						selected={selectedId === job.id}
-						onClick={() => onSelect(selectedId === job.id ? null : job.id)}
-						label={`${job.title} at ${job.companyName}`}
-						className="px-2.5"
-					>
-						<MatchLogo job={job} />
-						<CardHeader>
-							<CardTitle>{job.title}</CardTitle>
-							<CardDescription className={typeClass("body", size)}>
-								{jobSubtitle(job)}
-							</CardDescription>
-						</CardHeader>
-					</Card>
-				))}
-			</CardGroup>
-			{!showAll && jobs.length > SHOWN_JOBS && (
-				<Button
-					variant="ghost"
-					size="compact"
-					className="self-center"
-					onClick={() => setShowAll(true)}
-				>
-					Show more
-				</Button>
+		<>
+			{sending || answer !== undefined ? (
+				<MochiThinking />
+			) : (
+				<QuestionSteps
+					fields={fields}
+					skipLabel="Skip"
+					onSkip={() => respond({ optionId: SKIP_FORM })}
+					onComplete={(answers) => respond({ text: JSON.stringify(answers) })}
+				/>
 			)}
-		</div>
+			{failed && (
+				<p role="alert" className="text-destructive">
+					Your answers didn’t send. Try again.
+				</p>
+			)}
+		</>
 	);
 }
 
 function Reply({
 	message,
-	selectedId,
-	onSelect,
+	jobs,
+	sections,
+	applications,
+	goesOn = false,
 	onAskAgain,
+	onAnswer,
 }: {
 	message: EveMessage;
-	selectedId: string | null;
-	onSelect: (id: string | null) => void;
+	/** What it shows. */
+	jobs: JobMatch[];
+	sections: Section[];
+	applications: Applications;
+	/** An application follows in the same reply, so it doesn't end here. */
+	goesOn?: boolean;
 	onAskAgain?: () => void;
+	onAnswer: (answer: Answer) => Promise<unknown>;
 }) {
-	const jobs = jobsOf(message);
-	const text = textOf(message);
 	const running = message.metadata?.status === "streaming";
 	return (
 		<div className="flex flex-col gap-3">
 			{jobs.length > 0 && (
-				<JobCards jobs={jobs} selectedId={selectedId} onSelect={onSelect} />
+				<ApplyCards jobs={jobs} applications={applications} />
 			)}
-			{text && (
-				<ChatText
-					from="mochi"
-					actions={
-						!running && <MessageActions text={text} onAskAgain={onAskAgain} />
-					}
-				>
-					<AgentMarkdown streaming={running}>{text}</AgentMarkdown>
-				</ChatText>
+			{sections.map((section, index) =>
+				section.type === "apply" ? (
+					<ApplyCards
+						key={section.key}
+						jobs={section.jobs}
+						applications={applications}
+					/>
+				) : section.type === "form" ? (
+					<ReplyForm
+						key={section.key}
+						tool={section.tool}
+						onAnswer={onAnswer}
+					/>
+				) : (
+					<ChatText
+						key={section.key}
+						from="mochi"
+						actions={
+							!running &&
+							!goesOn &&
+							index === sections.length - 1 && (
+								<MessageActions
+									text={textOf(message)}
+									onAskAgain={onAskAgain}
+								/>
+							)
+						}
+					>
+						<AgentMarkdown streaming={running}>{section.text}</AgentMarkdown>
+					</ChatText>
+				),
 			)}
 		</div>
 	);
@@ -213,8 +313,6 @@ export function AgentChat({
 	const [firstGreeting] = useState(() =>
 		chatId || hasPendingPrompt() ? undefined : pickGreeting(),
 	);
-	const applications = useApplications();
-	const { selectedMatchId, select } = applications;
 
 	const [reopened] = useState(chatId !== undefined);
 	// Someone who has left the page must not be pulled back to a new chat.
@@ -236,7 +334,7 @@ export function AgentChat({
 			if (mounted.current && id && id !== chatId) onChatCreated(id);
 		},
 	});
-	const { messages, status, error, send } = agent;
+	const { messages, status, error, send, respond } = agent;
 
 	useEffect(() => {
 		// The timer lets React's development double mount cancel the first run.
@@ -250,7 +348,14 @@ export function AgentChat({
 
 	const jobsById = useMemo(
 		() =>
-			new Map(messages.flatMap(jobsOf).map((job) => [job.id, job] as const)),
+			new Map(
+				messages
+					.flatMap((message) => [
+						...jobsOf(message),
+						...toolsOf(message).flatMap((tool) => offeredJob(tool) ?? []),
+					])
+					.map((job) => [job.id, job] as const),
+			),
 		[messages],
 	);
 	const sent = useMemo(
@@ -266,15 +371,18 @@ export function AgentChat({
 
 	const resuming = status === "resuming";
 	const busy = status === "busy";
-	// The only thing the agent asks for today is to go past its spend limit.
-	const overLimit = openInteractions(agent.view).length > 0;
+	const overLimit = openInteractions(agent.view, { kind: "budget" }).length > 0;
+	// Mochi has asked something and is waiting, not working.
+	const asking = openInteractions(agent.view, { kind: "question" }).some(
+		(question) => question.answer === undefined,
+	);
 	const unavailable = error !== undefined && isUnavailable(error);
 	const closed = overLimit || unavailable;
 	const last = messages.at(-1);
-	const working = busy && !overLimit;
+	const working = busy && !overLimit && !asking;
 	const replying =
 		last?.role === "assistant" &&
-		(textOf(last) !== "" || jobsOf(last).length > 0);
+		(sectionsOf(last).length > 0 || jobsOf(last).length > 0);
 	// The chat's own record of the greeting, there from the first reply on.
 	const recorded = messages.find((message) => message.metadata?.imported);
 	const recordedId = recorded?.metadata?.historyId;
@@ -291,11 +399,95 @@ export function AgentChat({
 		).catch(() => {});
 	}
 
+	const pressed = useMemo(() => {
+		const places = new Map<string, number>();
+		messages.forEach((message, index) => {
+			if (message.role !== "user" || message.metadata?.imported) return;
+			const text = textOf(message);
+			for (const job of jobsById.values()) {
+				if (text === applyMessage(job)) places.set(job.id, index);
+			}
+		});
+		return places;
+	}, [messages, jobsById]);
+	const { applications, stepsAfterPress, rowsAt, reminders, panelJob } =
+		useChatApplications({
+			applications: useApplications(),
+			jobs: jobsById,
+			pressed,
+			lastTurn: messages.reduce(
+				(found, message, index) => (message.role === "user" ? index : found),
+				-1,
+			),
+			messageCount: resuming ? undefined : messages.length,
+			replying: working,
+			onApply: (text) => {
+				if (closed) return;
+				// Waits its turn if Mochi is still replying to something else.
+				send(text, {
+					clientContext: { pressedApply: true },
+					turnPolicy: "queue",
+				}).catch(() => {});
+			},
+		});
+
+	// What became of each application is known a moment after the messages are.
+	const loading =
+		resuming ||
+		(reopened &&
+			pressed.size > 0 &&
+			applications.rows === null &&
+			applications.listError === null);
+
+	function replyTo(index: number, goesOn: boolean) {
+		const message = messages[index];
+		if (message?.role !== "assistant") return null;
+		const jobs = jobsOf(message);
+		const asked = index > 0 ? textOf(messages[index - 1]) : undefined;
+		// Every job found has its own Apply button, so it isn't put up a second
+		// time. Nor is one whose button was just pressed, which this reply is about.
+		const sections = sectionsOf(
+			message,
+			(job) =>
+				jobs.some(({ id }) => id === job.id) ||
+				(asked === applyMessage(job) &&
+					!canApply(applications.stateOf(job.id).stage)),
+		);
+		if (sections.length === 0 && jobs.length === 0) return null;
+		return (
+			<Reply
+				message={message}
+				jobs={jobs}
+				sections={sections}
+				applications={applications}
+				goesOn={goesOn}
+				onAskAgain={
+					message === last && lastSent && !busy && !closed
+						? () => sendMessage(lastSent)
+						: undefined
+				}
+				onAnswer={(answer) => respond([answer])}
+			/>
+		);
+	}
+	const isThinkingAt = (index: number) => {
+		const message = messages[index];
+		return (
+			working &&
+			message !== undefined &&
+			message === last &&
+			endsInTool(message)
+		);
+	};
+	/** The last message is a press: its row is there already, and shows the cloud. */
+	const pressIsLast = stepsAfterPress(messages.length - 1) !== null;
+	const replyIsToPress = stepsAfterPress(messages.length - 2) !== null;
+
 	return (
 		<div className="flex h-dvh">
 			<div className="flex min-w-0 flex-1 flex-col pt-[calc(0.375rem+env(safe-area-inset-top,0px))] pr-[env(safe-area-inset-right,0px)] pl-[env(safe-area-inset-left,0px)]">
 				{header}
-				{resuming ? (
+				{loading ? (
 					<div aria-busy="true" className="flex-1 px-4 pt-8 md:px-6">
 						<div className={cn(COLUMN, "flex gap-2.5 md:gap-3")}>
 							<span className="sr-only">Loading chat</span>
@@ -327,57 +519,92 @@ export function AgentChat({
 								</MessageScrollerItem>
 							)}
 							<AnimatePresence initial={false}>
-								{messages.map((message) => {
-									if (message.metadata?.imported) return null;
-									const text = textOf(message);
+								{messages.map((message, index) => {
+									const others = rowsAt(index + 1);
+									if (message.metadata?.imported) return others;
 									if (message.role === "user") {
+										const text = textOf(message);
+										const press = stepsAfterPress(index);
+										const writing = working && index >= messages.length - 2;
+										const next = messages[index + 1];
+										// Typed rather than pressed, if Mochi put up the button for it.
+										const notStarted =
+											!writing &&
+											!(
+												next?.role === "assistant" &&
+												toolsOf(next).some((tool) => offeredJob(tool))
+											) &&
+											press?.notStarted;
+										const steps = notStarted || press?.steps;
+										const reply =
+											press &&
+											!press.unsure &&
+											!notStarted &&
+											replyTo(index + 1, steps !== null || press.thinking);
 										return (
-											<MessageScrollerItem
-												key={message.id}
-												// Sending scrolls the message to the top. The first
-												// one stays under the greeting it answers.
-												anchor={!greeting || message.id !== firstSent?.id}
-											>
-												<ChatRow from="person">
-													<ChatText
-														from="person"
-														actions={<MessageActions text={text} />}
-													>
-														{text}
-													</ChatText>
-												</ChatRow>
-											</MessageScrollerItem>
+											<Fragment key={message.id}>
+												<MessageScrollerItem
+													// Sending scrolls the message to the top. The first
+													// one stays under the greeting it answers.
+													anchor={!greeting || message.id !== firstSent?.id}
+												>
+													<ChatRow from="person">
+														<ChatText
+															from="person"
+															actions={<MessageActions text={text} />}
+														>
+															{text}
+														</ChatText>
+													</ChatRow>
+												</MessageScrollerItem>
+												{/* One reply from start to end: Mochi's words, then every
+												    step of the application. */}
+												{press &&
+													(reply || steps || press.thinking || writing) && (
+														<MessageScrollerItem>
+															<ChatRow
+																from="mochi"
+																thinking={
+																	press.thinking ||
+																	(!reply && !steps && writing)
+																}
+															>
+																{reply || steps ? (
+																	<>
+																		{reply}
+																		{steps}
+																	</>
+																) : null}
+															</ChatRow>
+														</MessageScrollerItem>
+													)}
+												{others}
+											</Fragment>
 										);
 									}
-									if (!text && jobsOf(message).length === 0) return null;
+									const reply =
+										stepsAfterPress(index - 1) === null &&
+										replyTo(index, false);
 									return (
-										<MessageScrollerItem key={message.id}>
-											<ChatRow
-												from="mochi"
-												thinking={
-													working && message === last && endsInTool(message)
-												}
-											>
-												<Reply
-													message={message}
-													selectedId={selectedMatchId}
-													onSelect={select}
-													onAskAgain={
-														message === last && lastSent && !busy && !closed
-															? () => sendMessage(lastSent)
-															: undefined
-													}
-												/>
-											</ChatRow>
-										</MessageScrollerItem>
+										<Fragment key={message.id}>
+											{reply && (
+												<MessageScrollerItem>
+													<ChatRow from="mochi" thinking={isThinkingAt(index)}>
+														{reply}
+													</ChatRow>
+												</MessageScrollerItem>
+											)}
+											{others}
+										</Fragment>
 									);
 								})}
 							</AnimatePresence>
-							{working && !replying && (
+							{working && !replying && !pressIsLast && !replyIsToPress && (
 								<MessageScrollerItem>
 									<ChatRow from="mochi" thinking />
 								</MessageScrollerItem>
 							)}
+							{reminders}
 							{closed ? (
 								<LoadError
 									message={
@@ -390,7 +617,10 @@ export function AgentChat({
 								/>
 							) : (
 								error &&
-								!busy && (
+								!busy &&
+								// The app does the applying, so it goes on without Mochi's words.
+								!pressIsLast &&
+								!replyIsToPress && (
 									<LoadError
 										message="The agent couldn't finish that."
 										onRetry={() => {
@@ -429,17 +659,7 @@ export function AgentChat({
 				</div>
 			</div>
 
-			<JobDetailPanel
-				match={(selectedMatchId && jobsById.get(selectedMatchId)) || null}
-				progress={applications.progress}
-				passed={applications.passed}
-				review={applications.review}
-				onSelect={select}
-				showTimeline={applications.showTimeline}
-				onApply={applications.apply}
-				onBack={() => select(selectedMatchId)}
-				onClose={() => select(null)}
-			/>
+			<JobDetailPanel match={panelJob} applications={applications} inChat />
 		</div>
 	);
 }

@@ -1,4 +1,3 @@
-import { useDashboard } from "@/components/dashboard-data";
 import { OpenFolioIllustration } from "@/components/empty-state-illustrations";
 import { LoadError } from "@/components/load-error";
 import { Badge } from "@/components/ui/badge";
@@ -11,13 +10,20 @@ import {
 	CardTitle,
 } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import type { Applications } from "@/components/use-applications";
 import { fontWeights } from "@/lib/font-weight";
 import { typeClass, useSizeContext } from "@/lib/size-context";
 import { cn } from "@/lib/utils";
 
-export function YourApplicationsSection() {
+const SHOWN = 5;
+
+export function YourApplicationsSection({
+	applications,
+}: {
+	applications: Applications;
+}) {
 	const { size } = useSizeContext();
-	const { applications, reload } = useDashboard();
+	const { rows, listError, refresh, open } = applications;
 
 	return (
 		<section
@@ -32,20 +38,27 @@ export function YourApplicationsSection() {
 				Your applications
 			</h2>
 
-			{applications.status === "loading" && (
+			{!rows && !listError && (
 				<div aria-busy="true" className="flex flex-col gap-2 py-3">
 					<span className="sr-only">Loading applications</span>
 					<Skeleton className="h-4 w-1/2" />
 					<Skeleton className="h-3.5 w-1/3" />
 				</div>
 			)}
-			{applications.status === "error" && (
-				<LoadError message={applications.message} onRetry={reload} />
+			{!rows && listError && (
+				<LoadError message={listError} onRetry={refresh} />
 			)}
-			{applications.status === "ready" && applications.data.length > 0 && (
+			{rows && rows.length > 0 && (
 				<CardGroup orientation="inline">
-					{applications.data.map((application) => (
-						<Card key={application.id} className="px-2.5">
+					{rows.slice(0, SHOWN).map((application) => (
+						<Card
+							key={application.id}
+							className="px-2.5"
+							{...(application.jobId && {
+								onClick: () => open(application.jobId as string),
+								label: `${application.title ?? "Untitled role"} at ${application.companyName ?? "unknown company"}`,
+							})}
+						>
 							<CardHeader>
 								<CardTitle>{application.title ?? "Untitled role"}</CardTitle>
 								<CardDescription className={typeClass("body", size)}>
@@ -63,7 +76,7 @@ export function YourApplicationsSection() {
 					))}
 				</CardGroup>
 			)}
-			{applications.status === "ready" && !applications.data.length && (
+			{rows?.length === 0 && (
 				<div className="flex flex-col items-center justify-center gap-1.5 px-6 py-8 text-center">
 					<OpenFolioIllustration className="h-[116px] w-[155px] text-foreground" />
 					<p

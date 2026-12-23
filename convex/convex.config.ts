@@ -9,5 +9,8 @@ export default defineApp({
 		// Proves a call to convex/agent.ts comes from our own agent server. The same
 		// value is AGENT_SECRET in the web app's server environment.
 		AGENT_SECRET: v.string(),
+		// Where Tsenta calls go: "sandbox" is our own stand-in (convex/sandbox.ts),
+		// "live" is the real Tsenta. Required, so no deployment picks one by accident.
+		TSENTA_MODE: v.union(v.literal("sandbox"), v.literal("live")),
 	},
 });

@@ -43,6 +43,13 @@ export function useSession(): Session {
 }
 
 /** The message to show for a failed Convex call. */
+export function errorCode(error: unknown): string | null {
+	const data = error instanceof ConvexError ? error.data : null;
+	return data && typeof data === "object" && "code" in data
+		? String(data.code)
+		: null;
+}
+
 export function errorMessage(error: unknown): string {
 	const data = error instanceof ConvexError ? error.data : null;
 	return data && typeof data === "object" && "message" in data

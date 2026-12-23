@@ -2,13 +2,9 @@
 import { ConvexError, v } from "convex/values";
 import { action } from "./_generated/server";
 import { requireUser } from "./auth";
-import {
-	emptyJobsMessage,
-	parseJobs,
-	plainText,
-	unexpected,
-} from "./lib/jobs";
-import { asLabel, asNumber, asRecord, asRecords, asString } from "./lib/parse";
+import { emptyJobsMessage, parseJobs, plainText, unexpected } from "./lib/jobs";
+import { asNumber, asRecord, asRecords, asString } from "./lib/parse";
+import { defaultResume } from "./lib/resume";
 import { tsentaFor } from "./lib/tsenta";
 
 /** One part of the dashboard. A part that fails doesn't take the others down. */
@@ -62,20 +58,6 @@ export const load = action({
 			return total;
 		});
 
-		const applications = section(async () => {
-			const result = await callTool("list-applications", { limit: 5 });
-			const rows = result.applications ?? result.items ?? result.rows;
-			if (!Array.isArray(rows)) throw unexpected("list-applications", result);
-			return asRecords(rows)
-				.map((row) => ({
-					id: asString(row.applicationId),
-					title: asString(row.jobTitle) ?? asString(row.title),
-					companyName: asString(row.companyName) ?? asString(row.company),
-					status: asString(row.statusLabel) ?? asLabel(row.status),
-				}))
-				.filter((row) => row.id !== null);
-		});
-
 		// The tracker holds what Tsenta sent plus what the user added, with each
 		// outcome. One read covers 6 months, so a year takes two.
 		const months = section(async () => {
@@ -117,8 +99,7 @@ export const load = action({
 					const responses = interviews + count("REJECTED");
 					total.interviews += interviews;
 					total.responses += responses;
-					total.applications +=
-						responses + count("APPLIED") + count("GHOSTED");
+					total.applications += responses + count("APPLIED") + count("GHOSTED");
 				}
 			}
 			return [...totals.values()];
@@ -129,32 +110,18 @@ export const load = action({
 		// works without it, so a failure is no name rather than an error.
 		const firstName = section(async () => {
 			try {
-				const list = await callTool("list-resume-profiles");
-				const profiles = Object.values(list).flatMap(asRecords);
-				const profile =
-					profiles.find((item) => item.isDefault === true) ?? profiles[0];
-				const id = asString(profile?.id) ?? asString(profile?.resumeProfileId);
-				if (!id) return null;
-				const resume = await callTool("get-resume-profile", {
-					resumeProfileId: id,
-				});
+				const resume = await defaultResume(callTool);
 				return findString(resume, "firstName")?.slice(0, 40) ?? null;
 			} catch {
 				return null;
 			}
 		});
 
-		const [
-			jobsResult,
-			balanceResult,
-			applicationsResult,
-			monthsResult,
-			firstNameResult,
-		] = await Promise.all([jobs, balance, applications, months, firstName]);
+		const [jobsResult, balanceResult, monthsResult, firstNameResult] =
+			await Promise.all([jobs, balance, months, firstName]);
 		return {
 			jobs: jobsResult,
 			balance: balanceResult,
-			applications: applicationsResult,
 			months: monthsResult,
 			firstName: firstNameResult,
 		};

@@ -5,7 +5,7 @@ Read `AGENTS.md` first. It is the source of truth for this repo. Short version:
 1. **This is becoming a real product**: a chat-first career agent on the
    Tsenta API, built from an earlier visual exploration whose design stays.
    Backend is Convex (`convex/`). Tsenta tokens are always encrypted at rest and
-   never reach the browser. Applying stays off until it checks the user's
+   never reach the browser. Applying always checks the user's
    recorded approval on the server. No extra sections without being asked.
 2. **Every UI component comes from Fluid Functionalism** (Base UI flavor,
    https://www.fluidfunctionalism.com). Do not hand-roll interactive UI and
