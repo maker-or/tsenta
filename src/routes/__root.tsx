@@ -19,17 +19,13 @@ export const Route = createRootRoute({
 			},
 			{
 				name: "color-scheme",
-				content: "light dark",
+				content: "light",
 			},
+			// The app starts light, also on a phone set to dark. ThemeProvider
+			// changes this when they switch.
 			{
 				name: "theme-color",
-				media: "(prefers-color-scheme: light)",
 				content: "#FAFAFA",
-			},
-			{
-				name: "theme-color",
-				media: "(prefers-color-scheme: dark)",
-				content: "#171717",
 			},
 			{
 				title: "Tsenta",

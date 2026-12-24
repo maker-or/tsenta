@@ -576,9 +576,12 @@ export function MonthlySummary({
 					}
 					stepMonth(1);
 				}}
-				onMouseEnter={() => setIsHovered(true)}
-				onMouseLeave={() => setIsHovered(false)}
-				onFocus={() => setIsHovered(true)}
+				// A finger never leaves, and the arrows would stay.
+				onPointerEnter={(event) => setIsHovered(event.pointerType === "mouse")}
+				onPointerLeave={() => setIsHovered(false)}
+				onFocus={(event) =>
+					setIsHovered(event.currentTarget.matches(":focus-visible"))
+				}
 				onBlur={() => setIsHovered(false)}
 				onKeyDown={(event) => {
 					if (event.key === "ArrowDown") {

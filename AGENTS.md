@@ -256,6 +256,10 @@ puts it in any of its states. It needs no sign-in, and is on the live site too.
   `heights` for that. `/components?screen=chat` opens it alone, also on a phone.
   Interview practice and Referral (`brief-chats.tsx`) are screens of their own; what can
   happen in any chat is only in Chat.
+- **Phones**: the sidebar is a drawer, opened from the dashboard; the chat and the tabs
+  have a way back instead. A full-height screen with a text field uses
+  `useKeyboardHeight`, because iOS lays the keyboard over the page. Buttons that are
+  `compact` on a desktop get a `max-md:` size a thumb can hit.
 - `pretendMochi` answers instead of eve, through `AgentChat`'s `useAgent`. Typing "find
   jobs", "ask me questions" or "apply" gets that kind of reply; anything else gets a
   long one. `pretendApplying` takes an application from Apply to Sent.

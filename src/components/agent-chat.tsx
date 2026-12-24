@@ -61,6 +61,7 @@ import {
 	canApply,
 	useApplications,
 } from "@/components/use-applications";
+import { useKeyboardHeight } from "@/hooks/use-keyboard-height";
 import { pressedJobId, pressMessage, similarJobs } from "@/lib/apply-press";
 import { askedFromBrief } from "@/lib/brief-ask";
 import { pickedContactId, pickMessage } from "@/lib/contact-pick";
@@ -503,6 +504,7 @@ export function AgentChat({
 	useAgent?: (options: Parameters<typeof useEveAgent>[0]) => ChatAgent;
 }) {
 	const { token } = useSession();
+	const keyboard = useKeyboardHeight();
 	const [draft, setDraft] = useState("");
 	const [queue, setQueue] = useState<QueuedMessage[]>([]);
 	const name = useFirstName();
@@ -829,7 +831,12 @@ export function AgentChat({
 
 	return (
 		<MochiAgentContext value={mochi}>
-			<div className="flex h-dvh">
+			<div
+				className="flex h-dvh"
+				style={
+					keyboard ? { height: `calc(100dvh - ${keyboard}px)` } : undefined
+				}
+			>
 				<div className="flex min-w-0 flex-1 flex-col pt-[calc(0.375rem+env(safe-area-inset-top,0px))] pr-[env(safe-area-inset-right,0px)] pl-[env(safe-area-inset-left,0px)]">
 					{header}
 					{loading ? (
@@ -996,7 +1003,14 @@ export function AgentChat({
 						</ChatScroller>
 					)}
 
-					<div className="px-4 pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))] md:px-6">
+					<div
+						className={cn(
+							"px-4 md:px-6",
+							keyboard
+								? "pb-3"
+								: "pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))]",
+						)}
+					>
 						<InputMessage
 							className={COLUMN}
 							value={draft}
@@ -1016,7 +1030,10 @@ export function AgentChat({
 							history={sent}
 							maxRows={8}
 							placeholder="Message Mochi"
-							textareaProps={{ "aria-label": "Message Mochi" }}
+							textareaProps={{
+								"aria-label": "Message Mochi",
+								enterKeyHint: "send",
+							}}
 						/>
 					</div>
 				</div>

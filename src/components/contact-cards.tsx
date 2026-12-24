@@ -73,6 +73,7 @@ export function ContactCards({
 					<CardFooter className="flex items-center gap-1">
 						<Button
 							size="compact"
+							className="max-md:h-9 max-md:px-4"
 							variant="secondary"
 							disabled={!onPick}
 							onClick={() => onPick?.(contact)}
@@ -84,6 +85,7 @@ export function ContactCards({
 								<Button
 									asChild
 									size="icon-compact"
+									className="max-md:size-9"
 									variant="ghost"
 									aria-label={`${contact.fullName} on LinkedIn`}
 								>

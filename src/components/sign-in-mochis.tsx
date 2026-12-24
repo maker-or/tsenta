@@ -262,12 +262,15 @@ const CAST = [
 	{ name: "astronaut", Who: Astronaut, from: "hidden lg:block" },
 ];
 
-/** Mochi in its different jobs, along the bottom of the sign-in page. */
+/**
+ * Mochi in its different jobs, along the bottom of the sign-in page. On a phone they
+ * fade out: Safari shows the page below them, behind its bar, so a hard edge looks cut.
+ */
 export function SignInMochis() {
 	return (
 		<div
 			aria-hidden="true"
-			className="pointer-events-none flex w-full select-none items-end justify-evenly overflow-hidden"
+			className="pointer-events-none flex w-full select-none items-end justify-evenly overflow-hidden max-md:mask-b-from-60%"
 		>
 			{CAST.map(({ name, Who, from }, index) => (
 				<motion.div

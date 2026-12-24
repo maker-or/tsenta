@@ -10,6 +10,7 @@ import { MochiScene } from "@/components/mochi-scene";
 import { MonthlySummary } from "@/components/monthly-summary";
 import { ProfileTab } from "@/components/profile-tab";
 import { TopMatches } from "@/components/top-matches";
+import { SidebarTrigger } from "@/components/ui/sidebar";
 import {
 	jobFromApplication,
 	useApplications,
@@ -72,10 +73,11 @@ export function Home({
 	return (
 		<div className="flex flex-1">
 			<div className="min-w-0 flex-1 pt-[calc(0.375rem+env(safe-area-inset-top,0px))] pr-[calc(1.5rem+env(safe-area-inset-right,0px))] pb-[calc(4rem+env(safe-area-inset-bottom,0px))] pl-[calc(1.5rem+env(safe-area-inset-left,0px))]">
-				<div className="flex min-h-11 justify-end">
-					{brief && (
-						<div className="mr-auto self-center md:hidden">{brief}</div>
-					)}
+				<div className="flex min-h-11 items-center">
+					{/* On a phone the sidebar is a drawer, and this is the way in. */}
+					<SidebarTrigger className="mr-1 -ml-3 size-11 md:hidden [&_svg]:size-5!" />
+					{brief && <div className="md:hidden">{brief}</div>}
+					<div className="flex-1" />
 					{/* Beside the sidebar, which has it, this would say it twice. */}
 					{coins !== null && <CoinBadge count={coins} className="md:hidden" />}
 				</div>

@@ -13,7 +13,7 @@ export function AgentHeader({ children }: { children?: ReactNode }) {
 	return (
 		<div className="flex min-h-11 shrink-0 items-center justify-end gap-2 px-4 md:px-6">
 			<Button
-				className="mr-auto md:hidden"
+				className="mr-auto -ml-2 h-11 md:hidden"
 				size="compact"
 				variant="ghost"
 				leadingIcon={icons["arrow-left"]}

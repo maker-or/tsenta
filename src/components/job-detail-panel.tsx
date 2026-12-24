@@ -281,7 +281,7 @@ export function JobDetailPanel({
 									variant="ghost"
 									aria-label="Back to job details"
 									onClick={() => select(match.id)}
-									className="-ml-1.5 mr-auto"
+									className="-ml-3 mr-auto size-11 lg:-ml-1.5 lg:size-7"
 								>
 									<BackIcon size={15} strokeWidth={1.6} />
 								</Button>
@@ -292,7 +292,7 @@ export function JobDetailPanel({
 								type="button"
 								onClick={onClose}
 								aria-label="Close job details"
-								className="-mr-1.5 flex size-7 items-center justify-center rounded-full text-muted-foreground outline-none transition-colors duration-80 hover:bg-hover hover:text-foreground active:bg-active active:text-foreground focus-visible:ring-1 focus-visible:ring-[color:var(--focus-ring,#6B97FF)]"
+								className="-mr-3 flex size-11 items-center justify-center rounded-full text-muted-foreground outline-none transition-colors duration-80 hover:bg-hover hover:text-foreground active:bg-active active:text-foreground focus-visible:ring-1 focus-visible:ring-[color:var(--focus-ring,#6B97FF)] lg:-mr-1.5 lg:size-7"
 							>
 								<CloseIcon size={15} strokeWidth={1.6} />
 							</Button>

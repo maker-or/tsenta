@@ -7,6 +7,7 @@ import {
 	DropdownTrigger,
 } from "@/components/ui/dropdown";
 import { MenuItem } from "@/components/ui/menu-item";
+import { useSidebar } from "@/components/ui/sidebar";
 import { useIcons } from "@/lib/icon-context";
 
 /** How far today's brief is. "none" also when it couldn't be made. */
@@ -41,6 +42,12 @@ export function LogoMenu({
 	onMode: (mode: Mode) => void;
 }) {
 	const icons = useIcons();
+	const { setOpenMobile } = useSidebar();
+	/** Both show on the dashboard, which a phone has behind the drawer. */
+	const onDashboard = (show: () => void) => () => {
+		setOpenMobile(false);
+		show();
+	};
 	return (
 		<DropdownMenu>
 			<DropdownTrigger
@@ -59,13 +66,13 @@ export function LogoMenu({
 					icon={icons.sun}
 					label={BRIEF_LABEL[brief ?? "ready"]}
 					disabled={brief === undefined || brief === "making"}
-					onSelect={onBrief}
+					onSelect={onDashboard(onBrief)}
 				/>
 				<MenuItem
 					index={1}
 					icon={icons.info}
 					label="Take a tour"
-					onSelect={onTour}
+					onSelect={onDashboard(onTour)}
 				/>
 				<DropdownSeparator />
 				{MODES.map(({ value, label }, at) => (

@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { InputOTP } from "@/components/ui/input-otp";
+import { useKeyboardHeight } from "@/hooks/use-keyboard-height";
 import { fontWeights } from "@/lib/font-weight";
 import { typeClass, useSizeContext } from "@/lib/size-context";
 import { cn } from "@/lib/utils";
@@ -26,6 +27,7 @@ export function SignIn({
 	const sendCode = useAction(api.auth.sendCode);
 	const verifyCode = useAction(api.auth.verifyCode);
 	const inputId = useId();
+	const keyboard = useKeyboardHeight();
 	const [email, setEmail] = useState("");
 	const [code, setCode] = useState("");
 	const [sent, setSent] = useState<{
@@ -60,7 +62,12 @@ export function SignIn({
 	}
 
 	return (
-		<main className="flex min-h-dvh flex-col bg-surface-1">
+		<main
+			className="flex min-h-dvh flex-col bg-surface-1"
+			style={
+				keyboard ? { minHeight: `calc(100dvh - ${keyboard}px)` } : undefined
+			}
+		>
 			{/* As much room above as below, so the form is centered until the window is short. */}
 			<div className="flex-[1_1_0px]" />
 			<div className="mx-auto flex w-full max-w-[388px] flex-col px-6 py-10">
@@ -113,6 +120,9 @@ export function SignIn({
 								id={inputId}
 								type="email"
 								autoComplete="email"
+								autoCapitalize="none"
+								autoCorrect="off"
+								enterKeyHint="send"
 								className="max-md:text-base"
 								aria-invalid={!!error}
 								value={email}

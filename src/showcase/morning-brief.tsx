@@ -7,7 +7,11 @@ import { JobSearchComposer } from "@/components/job-search-composer";
 import { type BriefState, LogoMenu } from "@/components/logo-menu";
 import { MonthlySummary } from "@/components/monthly-summary";
 import type { Mode } from "@/components/session";
-import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
+import {
+	SidebarInset,
+	SidebarProvider,
+	SidebarTrigger,
+} from "@/components/ui/sidebar";
 import { useApplications } from "@/components/use-applications";
 import { defineEntry } from "@/showcase/entry";
 import { never, PretendBackend } from "@/showcase/pretend-backend";
@@ -94,6 +98,7 @@ function WithBrief({
 				/>
 				<SidebarInset className="bg-surface-1">
 					<div className="flex min-h-11 items-center px-6 pt-1.5 md:hidden">
+						<SidebarTrigger className="mr-1 -ml-3 size-11 [&_svg]:size-5!" />
 						{card(true, "w-28")}
 					</div>
 					<div className="mx-auto grid w-full max-w-[640px] gap-12 px-6 pt-10">

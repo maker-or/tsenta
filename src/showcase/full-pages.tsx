@@ -1,9 +1,9 @@
-import { HireMeState } from "@/components/hire-me-state";
+import { type EmptyTab, HireMeState } from "@/components/hire-me-state";
 import { NotFound } from "@/components/no-page";
 import { Connecting } from "@/components/session";
 import { defineEntry, type Named } from "@/showcase/entry";
 
-const PAGES: Record<"connecting" | "offline" | "missing" | "hireMe", Named> = {
+const PAGES: Record<"connecting" | "offline" | "missing", Named> = {
 	connecting: ["Connecting", "The app is opening and reaching our server."],
 	offline: [
 		"Can’t connect",
@@ -13,18 +13,28 @@ const PAGES: Record<"connecting" | "offline" | "missing" | "hireMe", Named> = {
 		"Wrong address",
 		"Someone opened a link to a page that doesn’t exist.",
 	],
-	hireMe: [
-		"Not built yet",
-		"Browse jobs, Auto Apply, Tracker, Networking, Profile and Interview all open this.",
-	],
 };
 
-export const fullPages = defineEntry<{ state: keyof typeof PAGES }>({
+/** What the sidebar opens for the tabs nobody has built yet. */
+const EMPTY_TABS: Record<EmptyTab, Named> = {
+	"Browse jobs": ["Browse jobs", "The cat with the empty wallet."],
+	"Auto Apply": ["Auto Apply", "The Mona Lisa with muscles."],
+	Tracker: ["Tracker", "Harold, hiding the pain."],
+	Networking: ["Networking", "The awkward handshake."],
+	Interview: ["Interview", "The puppy in a suit."],
+};
+
+export const fullPages = defineEntry<{
+	state: keyof typeof PAGES | EmptyTab;
+}>({
 	id: "full-pages",
 	name: "Full pages",
 	widths: { desktop: 1100, phone: 390 },
 	heights: { desktop: 760, phone: 780 },
-	topics: [{ name: "Pages", states: PAGES }],
+	topics: [
+		{ name: "Pages", states: PAGES },
+		{ name: "Not built yet", states: EMPTY_TABS },
+	],
 	start: { state: "connecting" },
 	Demo({ values }) {
 		switch (values.state) {
@@ -34,8 +44,8 @@ export const fullPages = defineEntry<{ state: keyof typeof PAGES }>({
 				return <Connecting stayAt="offline" />;
 			case "missing":
 				return <NotFound />;
-			case "hireMe":
-				return <HireMeState tab="Tracker" onBack={() => {}} />;
+			default:
+				return <HireMeState tab={values.state} onBack={() => {}} />;
 		}
 	},
 });

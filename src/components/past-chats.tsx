@@ -56,7 +56,12 @@ export function PastChats({
 		<DropdownMenu>
 			<DropdownTrigger
 				render={
-					<Button variant="ghost" size="icon" aria-label="Past chats">
+					<Button
+						variant="ghost"
+						size="icon"
+						aria-label="Past chats"
+						className="max-md:size-11"
+					>
 						<Clock size={20} className="size-5!" />
 					</Button>
 				}

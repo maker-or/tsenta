@@ -12,6 +12,7 @@ import {
 	SidebarMenu,
 	SidebarMenuButton,
 	SidebarMenuItem,
+	useSidebar,
 } from "@/components/ui/sidebar";
 import { UpgradeCreditsCard } from "@/components/upgrade-credits-card";
 import { type IconName, useIcons } from "@/lib/icon-context";
@@ -61,6 +62,8 @@ export function AppSidebar({
 		pathname === "/agent" ? "Agent" : (asHomeTab(search.tab) ?? "Dashboard");
 	const icons = useIcons();
 	const { balance } = useDashboard();
+	const { isMobile, setOpenMobile } = useSidebar();
+	const closeDrawer = () => setOpenMobile(false);
 
 	return (
 		<Sidebar bordered={false} className="bg-surface-1">
@@ -83,7 +86,8 @@ export function AppSidebar({
 										icon={icons[icon]}
 										isActive={active === label}
 										render={navLink(label)}
-										className="[&_svg]:size-[18px] data-[active=true]:[&_svg]:text-blue-500"
+										onClick={closeDrawer}
+										className="max-md:h-11 max-md:text-base [&_svg]:size-[18px] max-md:[&_svg]:size-5 data-[active=true]:[&_svg]:text-blue-500"
 									>
 										{label}
 									</SidebarMenuButton>
@@ -94,11 +98,12 @@ export function AppSidebar({
 				</SidebarGroup>
 			</SidebarContent>
 			<SidebarFooter className="gap-3 p-4">
-				{brief}
+				{/* A phone has it on the dashboard, behind the drawer. */}
+				{!isMobile && brief}
 				{balance.status === "ready" && balance.data !== null && (
 					<UpgradeCreditsCard count={balance.data} />
 				)}
-				<SidebarProfile isActive={active === "Profile"} />
+				<SidebarProfile isActive={active === "Profile"} onClick={closeDrawer} />
 			</SidebarFooter>
 		</Sidebar>
 	);

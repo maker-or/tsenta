@@ -3,6 +3,7 @@ import { OWN_HOVER } from "@/components/chat-row";
 import { Button } from "@/components/ui/button";
 import { Tooltip } from "@/components/ui/tooltip";
 import { type IconComponent, useIcons } from "@/lib/icon-context";
+import { cn } from "@/lib/utils";
 
 const RESULT_MS = 1800;
 
@@ -29,7 +30,7 @@ function Action({
 				variant="ghost"
 				size="icon-compact"
 				aria-label={label}
-				className={OWN_HOVER}
+				className={cn(OWN_HOVER, "max-md:size-9")}
 				onClick={onClick}
 			>
 				<Icon size={14} strokeWidth={2} />
