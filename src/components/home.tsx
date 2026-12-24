@@ -8,6 +8,7 @@ import { JobDetailPanel } from "@/components/job-detail-panel";
 import { JobSearchComposer } from "@/components/job-search-composer";
 import { MochiScene } from "@/components/mochi-scene";
 import { MonthlySummary } from "@/components/monthly-summary";
+import { ProfileTab } from "@/components/profile-tab";
 import { TopMatches } from "@/components/top-matches";
 import {
 	jobFromApplication,
@@ -18,7 +19,7 @@ import {
 	YourApplicationsSection,
 } from "@/components/your-applications-section";
 
-/** The dashboard, and the tabs nobody has built yet. Null is the dashboard. */
+/** The dashboard, Profile, and the tabs nobody has built yet. Null is the dashboard. */
 export function Home({
 	brief,
 	tab,
@@ -52,6 +53,14 @@ export function Home({
 		window.scrollTo(0, 0);
 	}, [tab]);
 
+	if (tab === "Profile") {
+		return (
+			<div className="flex-1">
+				<ProfileTab onBack={() => onTab(null)} />
+			</div>
+		);
+	}
+
 	if (tab) {
 		return (
 			<div className="flex-1">
@@ -72,11 +81,15 @@ export function Home({
 				</div>
 
 				<div className="mx-auto flex w-full max-w-[640px] flex-col gap-12 pt-[38px]">
-					<MonthlySummary
-						applications={applications}
-						onAttention={showYourApplications}
-					/>
-					<JobSearchComposer onSubmit={onAsk} />
+					<div data-tour="summary">
+						<MonthlySummary
+							applications={applications}
+							onAttention={showYourApplications}
+						/>
+					</div>
+					<div data-tour="composer">
+						<JobSearchComposer onSubmit={onAsk} />
+					</div>
 					{tsentaIsDown ? (
 						<div className="flex justify-center py-6">
 							<MochiScene
@@ -86,7 +99,9 @@ export function Home({
 							/>
 						</div>
 					) : (
-						<TopMatches applications={applications} />
+						<div data-tour="matches">
+							<TopMatches applications={applications} />
+						</div>
 					)}
 					{!(tsentaIsDown && !applications.rows) && (
 						<YourApplicationsSection applications={applications} />

@@ -90,8 +90,25 @@ export const currentUser = query({
 		const session = await findSession(ctx, sessionToken);
 		const user = session && (await ctx.db.get("users", session.userId));
 		return user
-			? { email: user.email, mode: await modeOf(ctx, user._id) }
+			? {
+					email: user.email,
+					mode: await modeOf(ctx, user._id),
+					tourSeen: user.tourSeenAt !== undefined,
+				}
 			: null;
+	},
+});
+
+/** Marks the product walkthrough as seen so it won't auto-open again. */
+export const markTourSeen = mutation({
+	args: { sessionToken: v.string() },
+	handler: async (ctx, { sessionToken }) => {
+		const session = await findSession(ctx, sessionToken);
+		if (!session) throw appError("signed_out", "Sign in to continue.");
+		const user = await ctx.db.get("users", session.userId);
+		if (user && user.tourSeenAt === undefined) {
+			await ctx.db.patch("users", session.userId, { tourSeenAt: Date.now() });
+		}
 	},
 });
 

@@ -4,7 +4,7 @@
 
 `tsenta` started as a visual exploration and is now becoming a real product: a
 chat-first career agent on the Tsenta API. The visual design is the direction
-to keep. The backend is Convex. The chat agent runs in `agent/` and its
+to keep. The backend is Convex. The chat agents run in `agents/` and its
 interface is at `/agent`. Its empty state is a placeholder: the user will
 describe the real one, so don't design it unasked.
 
@@ -254,6 +254,8 @@ puts it in any of its states. It needs no sign-in, and is on the live site too.
   (in the Side panel entry it stays, so the list holds still).
 - The chat is a whole screen, so it gets a window (iframe) of its own: give an entry
   `heights` for that. `/components?screen=chat` opens it alone, also on a phone.
+  Interview practice and Referral (`brief-chats.tsx`) are screens of their own; what can
+  happen in any chat is only in Chat.
 - `pretendMochi` answers instead of eve, through `AgentChat`'s `useAgent`. Typing "find
   jobs", "ask me questions" or "apply" gets that kind of reply; anything else gets a
   long one. `pretendApplying` takes an application from Apply to Sent.
@@ -320,21 +322,39 @@ Previews have no settings of their own: they build, but nobody can sign in to th
 
 ## Agent: eve
 
-The chat agent is an [eve](https://eve.dev) agent in `agent/`, on the AI SDK,
-on `claude-haiku-5-5`, straight from Anthropic (`eve/models/anthropic`). `eveTanStack()` in
-`vite.config.ts` serves it at `/eve/v1/*` with the app. Read the matching docs
+The chat agents are three [eve](https://eve.dev) agents in `agents/<name>/agent/`, on the
+AI SDK, on `claude-haiku-5-5`, straight from Anthropic (`eve/models/anthropic`).
+`eveTanStack()` in `vite.config.ts` serves each at `/eve/<name>/v1/*` with the app, and as
+its own service on Vercel. Never add a root `agent/` folder: eve would then ignore
+`agents/`. Restart the dev server after adding or moving an agent. Read the matching docs
 in `node_modules/eve/docs/` before changing it.
 
 - `convex/passes.ts` — jobs they passed on, left out of every search until undone.
 - `convex/chats.ts` — titles and addresses of past chats, for the menu in the chat.
   What was said stays in eve.
-- `agent/agent.ts` — model, when a long chat is summarized, and spend limit. eve's default tools (shell, files,
-  web) are off; keep them off.
-- `agent/instructions.md` — how it behaves and writes.
-- `agent/channels/eve.ts` — accepts only a signed-in user's session token. Don't
+- `general` does everything, `interviews` prepares one interview or assessment,
+  `connections` finds someone to refer them and writes the note. All are Mochi, each in its
+  own costume (`src/lib/mochi-agents.ts`). Only a button in the morning brief opens the last
+  two. A chat stays with its agent: `with` in the address and `agent` in `chats` say which,
+  and neither means `general`. The brief has a fourth agent (`convex/briefAgent.ts`), which
+  nobody talks to and which has no costume.
+- `agents/<name>/agent/agent.ts` — model, when a long chat is summarized, and spend limit
+  (`general` only: the other two never run out or close, on purpose).
+  eve's default tools (shell, files, web) are off; keep them off.
+- `agents/<name>/agent/instructions.md` — how it behaves and writes.
+- `agents/<name>/agent/tools/*.ts` — one file per tool, and only the ones it may use. Tools
+  that more than one has live in `agent-shared/tools/`, and are only exported there. The
+  user always comes from the session, never from the model's input.
+- People from `find_contacts` show as up to three cards (`contact-cards.tsx`). Choosing one
+  sends "Write to …" with their id in a hidden second part (`src/lib/contact-pick.ts`).
+  Tsenta has no request that returns people with their emails, so `findContacts` adds them
+  (`convex/lib/emails.ts`), and stops at the first that uses one of the ten lookups a day.
+- `get_applied_job`, and `job` in what `find_contacts` returns, are the posting behind
+  something they applied to (`appliedPosting` in `convex/agent.ts`): from the application's
+  job, otherwise by searching for the company and role. That search was never tried on the
+  real Tsenta. Null when it can't be told, never a guess.
+- `agent-shared/channel.ts` — the channel they all use. Accepts only a signed-in user's session token. Don't
   add `localDev()`: it can open every user's chat.
-- `agent/tools/*.ts` — one file per tool. The user always comes from the session,
-  never from the model's input.
 - Mochi's job searches leave out jobs the person has applied to or is applying to
   (`findJobs` in `convex/agent.ts`). Failed and skipped ones still show.
 - `convex/agent.ts` — what those tools call. It needs `AGENT_SECRET`, so Tsenta
@@ -342,7 +362,7 @@ in `node_modules/eve/docs/` before changing it.
   shows a job with its Apply button, and `save_note` shows a note with buttons to copy
   or open it (`outreach-note.tsx`). The person's press does the rest.
 - A button in the morning brief sends its words and a hidden second part naming the
-  item (`src/lib/brief-ask.ts`). `agent/channels/eve.ts` looks that item up in the
+  item (`src/lib/brief-ask.ts`). `agent-shared/channel.ts` looks that item up in the
   person's own brief (`briefContext`) and tells Mochi what to do, so Mochi starts at once.
 
 Server-only secrets for the agent, in `.env.local` and on Vercel:
@@ -394,7 +414,9 @@ The interface:
   everyone. `src/components/mochi-picture.tsx` and `src/components/person-face.tsx` share one style: no
   background, two shades of one color (green, blue), thick wobbly lines and
   little detail. The person's face takes the text color, and
-  stands in for "you've" in the home screen's summary. The lines must show on both the light and the dark page. Not
+  stands in for "you've" in the home screen's summary. In a chat Mochi wears the costume of
+  the agent (`MochiAgentContext`): a tie and briefcase for interviews, a mail
+  carrier's cap and bag for connections. The lines must show on both the light and the dark page. Not
   used at the moment: `mochi-dog.svg` (set aside, same style), `mochi.png` (the
   old painted cat) and `mochi-signature.png` (the handwritten name).
 - `src/components/message-actions.tsx` — the buttons under a message, in
@@ -403,7 +425,7 @@ The interface:
   again sends the last message again.
 - `src/lib/mochi-greetings.ts` — Mochi speaks first in a new chat. The lines are
   placeholders. The browser sends the id of the one it showed with the first
-  message, and `agent/channels/eve.ts` records that line in the history, so the
+  message, and `agent-shared/channel.ts` records that line in the history, so the
   model knows what was asked. It drops all other context a browser sends.
 - `src/components/chat-scroller.tsx` — use this instead of `MessageScroller`:
   Fluid's scroll-down button scrolls away with the messages without it.

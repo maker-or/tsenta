@@ -4,6 +4,7 @@ import { v } from "convex/values";
 import { mutation, query } from "./_generated/server";
 import { findSession } from "./auth";
 import { appError } from "./lib/errors";
+import { mochiAgent } from "./schema";
 import { modeOf } from "./store";
 
 const SHOWN = 30;
@@ -27,7 +28,7 @@ export const list = query({
 					: q.neq(q.field("mode"), "live"),
 			)
 			.take(SHOWN);
-		return chats.map(({ chatId, title }) => ({ chatId, title }));
+		return chats.map(({ chatId, title, agent }) => ({ chatId, title, agent }));
 	},
 });
 
@@ -39,8 +40,9 @@ export const save = mutation({
 		title: v.string(),
 		/** How many messages the person has sent. Only reading adds none. */
 		sent: v.number(),
+		agent: v.optional(mochiAgent),
 	},
-	handler: async (ctx, { sessionToken, chatId, title, sent }) => {
+	handler: async (ctx, { sessionToken, chatId, title, sent, agent }) => {
 		const session = await findSession(ctx, sessionToken);
 		if (!session) throw appError("signed_out", "Sign in to continue.");
 		if (!chatId || chatId.length > MAX_ID) return;
@@ -55,6 +57,7 @@ export const save = mutation({
 			await ctx.db.insert("chats", {
 				userId,
 				chatId,
+				agent,
 				mode: await modeOf(ctx, userId),
 				title: title.replace(/\s+/g, " ").trim().slice(0, MAX_TITLE),
 				sent,

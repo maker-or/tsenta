@@ -2,7 +2,7 @@
 // real, and every address is on example.com. The shapes were checked against real
 // replies, and so was the daily allowance. Not seen for real yet: "daily_limit",
 // "company_not_found", an email that can't be found, and warm intros.
-import { JOBS } from "./data";
+import { JOBS, type SandboxJob } from "./data";
 
 const DAY_MS = 86_400_000;
 export const NETWORK_LIMIT = 10;
@@ -18,6 +18,82 @@ export const HISTORY = [
 	{ companyName: "Osprey Transit", title: "Frontend Engineer", daysAgo: 31, status: "APPLIED" },
 ];
 
+/** The postings behind them, so there is something to read about each. */
+const POSTINGS: Record<
+	string,
+	Pick<SandboxJob, "about" | "work" | "needs" | "skillTags">
+> = {
+	"Brightwater Labs": {
+		about: "Brightwater Labs makes water quality monitoring software for cities.",
+		work: [
+			"Build the live map that operators watch during an incident",
+			"Make large sensor charts fast and easy to read",
+		],
+		needs: ["3+ years with React and TypeScript", "Experience with data-heavy screens"],
+		skillTags: ["React", "TypeScript", "Data visualization"],
+	},
+	Copperline: {
+		about: "Copperline makes ordering software for independent hardware stores.",
+		work: ["Build search and ordering screens", "Work on the API behind them"],
+		needs: ["React and Node.js", "Care for loading, error and keyboard states"],
+		skillTags: ["React", "Node.js", "Accessibility"],
+	},
+	"Harborlight Health": {
+		about: "Harborlight Health makes the patient portal used by 40 community hospitals.",
+		work: [
+			"Rebuild the appointment and test result screens",
+			"Bring the whole portal up to WCAG AA",
+		],
+		needs: ["React and TypeScript", "Hands-on accessibility work"],
+		skillTags: ["React", "TypeScript", "Accessibility"],
+	},
+	"Tallow & Reed": {
+		about: "Tallow & Reed sells handmade candles online.",
+		work: ["Look after the shop’s design system"],
+		needs: ["Strong CSS", "Experience with a design system"],
+		skillTags: ["CSS", "Design systems"],
+	},
+	"Fernway Maps": {
+		about: "Fernway Maps makes offline trail maps for hikers and rangers.",
+		work: [
+			"Ship the trip planner from first sketch to release",
+			"Keep maps quick on old phones",
+		],
+		needs: ["React", "Comfort owning a feature from start to end"],
+		skillTags: ["React", "Maps", "Performance"],
+	},
+	Quillstone: {
+		about: "Quillstone makes a writing tool for small newsrooms.",
+		work: ["Design and build the editor’s comments and suggestions"],
+		needs: ["Design and front-end code in equal parts"],
+		skillTags: ["React", "Prototyping", "Design systems"],
+	},
+	"Osprey Transit": {
+		about: "Osprey Transit runs live arrival screens for bus networks.",
+		work: ["Build the arrival screens riders see at every stop"],
+		needs: ["React and TypeScript", "Experience with live data"],
+		skillTags: ["React", "TypeScript", "Real-time data"],
+	},
+};
+
+export const PAST_JOBS: SandboxJob[] = HISTORY.map((row) => ({
+	id: `sandbox-past-${slug(row.companyName)}`,
+	scenario: "closed",
+	title: row.title,
+	companyName: row.companyName,
+	company: { type: "growth_startup", size: "51-200" },
+	city: "Remote, US",
+	workplaceType: "REMOTE",
+	jobType: "MID_LEVEL",
+	seniorityLevel: "MID_LEVEL",
+	matchScore: 85,
+	daysAgo: row.daysAgo + 3,
+	salary: [135000, 170000],
+	yearsOfExperienceMin: 3,
+	sponsorship: null,
+	...POSTINGS[row.companyName],
+}));
+
 export const historyRow = (row: (typeof HISTORY)[number], now: number) => ({
 	id: `sandbox-tracked-${slug(row.companyName)}`,
 	companyName: row.companyName,
@@ -27,11 +103,12 @@ export const historyRow = (row: (typeof HISTORY)[number], now: number) => ({
 	notes: null,
 });
 
-const slug = (name: string) =>
-	name
+function slug(name: string) {
+	return name
 		.toLowerCase()
 		.replace(/[^a-z0-9]+/g, "-")
 		.replace(/^-|-$/g, "");
+}
 
 /** "Thursday, December 24" a number of days from now, where the person lives. */
 const dayFrom = (now: number, days: number) =>

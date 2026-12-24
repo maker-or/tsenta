@@ -19,6 +19,7 @@ import {
 	useSession,
 } from "@/components/session";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
+import { useWalkthrough, WalkthroughProvider } from "@/components/walkthrough";
 
 // The shell shared by the dashboard and the agent, so the sidebar stays put
 // while moving between them. SessionProvider shows the sign-in screen until there is
@@ -28,12 +29,17 @@ export const Route = createFileRoute("/_app")({ component: App });
 function Logo() {
 	const { state, ask } = useLatestBrief();
 	const { mode, setMode } = useSession();
+	const { start } = useWalkthrough();
 	const navigate = useNavigate();
 	const { pathname } = useLocation();
 	return (
 		<LogoMenu
 			brief={state}
 			onBrief={ask}
+			onTour={start}
+			onComponents={() => {
+				void navigate({ to: "/components" });
+			}}
 			mode={mode}
 			onMode={async (next) => {
 				try {
@@ -53,12 +59,14 @@ function App() {
 		<SessionProvider>
 			<DashboardProvider>
 				<BriefProvider>
-					<SidebarProvider>
-						<AppSidebar logo={<Logo />} brief={<LatestBrief />} />
-						<SidebarInset className="bg-surface-1">
-							<Outlet />
-						</SidebarInset>
-					</SidebarProvider>
+					<WalkthroughProvider>
+						<SidebarProvider>
+							<AppSidebar logo={<Logo />} brief={<LatestBrief />} />
+							<SidebarInset className="bg-surface-1">
+								<Outlet />
+							</SidebarInset>
+						</SidebarProvider>
+					</WalkthroughProvider>
 				</BriefProvider>
 			</DashboardProvider>
 		</SessionProvider>

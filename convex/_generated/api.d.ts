@@ -20,6 +20,7 @@ import type * as dashboard from "../dashboard.js";
 import type * as http from "../http.js";
 import type * as lib_brief from "../lib/brief.js";
 import type * as lib_crypto from "../lib/crypto.js";
+import type * as lib_emails from "../lib/emails.js";
 import type * as lib_employerForm from "../lib/employerForm.js";
 import type * as lib_errors from "../lib/errors.js";
 import type * as lib_jobs from "../lib/jobs.js";
@@ -57,6 +58,7 @@ declare const fullApi: ApiFromModules<{
   http: typeof http;
   "lib/brief": typeof lib_brief;
   "lib/crypto": typeof lib_crypto;
+  "lib/emails": typeof lib_emails;
   "lib/employerForm": typeof lib_employerForm;
   "lib/errors": typeof lib_errors;
   "lib/jobs": typeof lib_jobs;

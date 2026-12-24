@@ -4,12 +4,19 @@
 // the person's own brief and tells Mochi what to do, so nothing private travels here.
 import type { BriefContent, BriefPart } from "../../convex/lib/brief";
 
-const BRIEF = /^\[Morning brief (\w+), (prepare|search|quiet) (\d)\]$/;
+const BRIEF =
+	/^\[Morning brief (\w+), (prepare|search|quiet) (\d)(?:, (interviews))?\]$/;
 
 /** The parts Mochi can pick up. Reading opens the article itself. */
 export type AskPart = Exclude<BriefPart, "reading">;
 type Part = { type: string; text?: string };
-export type BriefAsk = { text: string; part: AskPart; index: number };
+export type BriefAsk = {
+	text: string;
+	part: AskPart;
+	index: number;
+	/** Said only where the part alone doesn't tell who takes it. */
+	agent?: "interviews";
+};
 
 export function askAboutPrepare(
 	item: BriefContent["prepare"][number],
@@ -22,7 +29,13 @@ export function askAboutPrepare(
 		reminder: `Help me with what ${item.company} reminded me about.`,
 		reply: `Help me answer the message from ${item.company}.`,
 	}[item.kind];
-	return { text, part: "prepare", index };
+	const practice = item.kind === "interview" || item.kind === "assessment";
+	return {
+		text,
+		part: "prepare",
+		index,
+		...(practice && { agent: "interviews" }),
+	};
 }
 
 export const askAboutSearch = (
@@ -37,7 +50,7 @@ export const askForReferral = (
 	item: BriefContent["quiet"][number],
 	index: number,
 ): BriefAsk => ({
-	text: `Find someone at ${item.company} who could refer me for ${item.role}, and write them a note.`,
+	text: `Who at ${item.company} could refer me for ${item.role}?`,
 	part: "quiet",
 	index,
 });
@@ -46,7 +59,7 @@ export const briefMessage = (briefId: string, ask: BriefAsk) => [
 	{ type: "text" as const, text: ask.text },
 	{
 		type: "text" as const,
-		text: `[Morning brief ${briefId}, ${ask.part} ${ask.index}]`,
+		text: `[Morning brief ${briefId}, ${ask.part} ${ask.index}${ask.agent ? `, ${ask.agent}` : ""}]`,
 	},
 ];
 
@@ -57,6 +70,16 @@ export function askedFromBrief(message: unknown) {
 	const [, last] = message as Part[];
 	const found = last.type === "text" && BRIEF.exec(last.text ?? "");
 	if (!found) return null;
-	const [, briefId, part, index] = found;
-	return { briefId, part: part as AskPart, index: Number(index) };
+	const [, briefId, part, index, practice] = found;
+	return {
+		briefId,
+		part: part as AskPart,
+		index: Number(index),
+		/** Which Mochi it is for. */
+		agent: practice
+			? ("interviews" as const)
+			: part === "quiet"
+				? ("connections" as const)
+				: ("general" as const),
+	};
 }

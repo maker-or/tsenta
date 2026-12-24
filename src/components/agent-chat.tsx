@@ -19,19 +19,24 @@ import {
 } from "react";
 import { AddResume } from "@/components/add-on-tsenta";
 import { AgentMarkdown } from "@/components/agent-markdown";
-import { hasPendingPrompt, takePendingPrompt } from "@/components/agent-prompt";
+import {
+	hasPendingPrompt,
+	pendingAgent,
+	takePendingPrompt,
+} from "@/components/agent-prompt";
 import {
 	ApplyCards,
 	useChatApplications,
 } from "@/components/chat-applications";
 import { ChatRow, ChatText } from "@/components/chat-row";
 import { ChatScroller } from "@/components/chat-scroller";
+import { type Contact, ContactCards } from "@/components/contact-cards";
 import type { JobMatch } from "@/components/dashboard-data";
 import { useFirstName } from "@/components/first-name";
 import { FormSummary } from "@/components/inline-form";
 import { JobDetailPanel } from "@/components/job-detail-panel";
 import { MessageActions } from "@/components/message-actions";
-import { MochiPicture } from "@/components/mochi-picture";
+import { MochiAgentContext, MochiPicture } from "@/components/mochi-picture";
 import { MochiScene } from "@/components/mochi-scene";
 import { MochiThinking } from "@/components/mochi-thinking";
 import { OutreachCard, type OutreachNote } from "@/components/outreach-note";
@@ -58,7 +63,9 @@ import {
 } from "@/components/use-applications";
 import { pressedJobId, pressMessage, similarJobs } from "@/lib/apply-press";
 import { askedFromBrief } from "@/lib/brief-ask";
+import { pickedContactId, pickMessage } from "@/lib/contact-pick";
 import { type FormField, readAnswers, SKIP_FORM } from "@/lib/inline-form";
+import type { MochiAgent } from "@/lib/mochi-agents";
 import {
 	isGreetingId,
 	MOCHI_GREETINGS,
@@ -73,10 +80,36 @@ type FoundJobs = FunctionReturnType<typeof api.agent.findJobs>;
 
 const COLUMN = "mx-auto w-full max-w-[720px]";
 
+/**
+ * Until a message has arrived, eve shows its parts as one text with a line each. This
+ * puts them back, so what a button sends along stays hidden from the start.
+ */
+function withParts(message: EveMessage): EveMessage {
+	const [only] = message.parts;
+	if (
+		!message.metadata?.optimistic ||
+		message.parts.length !== 1 ||
+		only.type !== "text"
+	) {
+		return message;
+	}
+	const at = only.text.lastIndexOf("\n");
+	if (at < 0) return message;
+	const parts = [
+		{ ...only, text: only.text.slice(0, at) },
+		{ ...only, text: only.text.slice(at + 1) },
+	];
+	return pressedJobId(parts) || pickedContactId(parts) || askedFromBrief(parts)
+		? { ...message, parts }
+		: message;
+}
+
 function textOf(message: EveMessage) {
 	// The id that comes with a button isn't something the person said.
 	const parts =
-		pressedJobId(message.parts) || askedFromBrief(message.parts)
+		pressedJobId(message.parts) ||
+		pickedContactId(message.parts) ||
+		askedFromBrief(message.parts)
 			? message.parts.slice(0, 1)
 			: message.parts;
 	return parts
@@ -122,6 +155,16 @@ function savedNote(tool: EveToolPart): OutreachNote | null {
 
 type Contacts = FunctionReturnType<typeof api.agent.findContacts>["contacts"];
 
+/** How many people to choose from. The best ones come first. */
+const SHOWN_CONTACTS = 3;
+
+/** The people Mochi found, to choose who to write to. */
+function foundContacts(tool: EveToolPart): Contact[] {
+	if (tool.name !== "find_contacts" || tool.state !== "completed") return [];
+	const output = tool.output as { contacts?: Contacts } | null | undefined;
+	return (output?.contacts ?? []).slice(0, SHOWN_CONTACTS);
+}
+
 /** Everyone Mochi found, to say on a note who it is for. */
 function contactsIn(messages: readonly EveMessage[]) {
 	return new Map(
@@ -143,6 +186,7 @@ type Section =
 	| { type: "text"; key: string; text: string }
 	| { type: "apply"; key: string; jobs: JobMatch[] }
 	| { type: "note"; key: string; note: OutreachNote }
+	| { type: "people"; key: string; contacts: Contact[] }
 	| { type: "form"; key: string; tool: EveToolPart };
 
 /**
@@ -156,6 +200,7 @@ function sectionsOf(
 	const sections: Section[] = [];
 	const offers = new Map<string, JobMatch>();
 	const notes = new Map<string, OutreachNote>();
+	let people: Contact[] = [];
 	for (const part of message.parts) {
 		if (part.type === "text" && part.text) {
 			const last = sections.at(-1);
@@ -172,10 +217,16 @@ function sectionsOf(
 		} else if (part.type === "tool") {
 			const job = offeredJob(part);
 			if (job) offers.set(job.id, job);
+			const found = foundContacts(part);
+			if (found.length) people = found;
 			// Written again, only the last one counts.
 			const note = savedNote(part);
 			if (note) notes.set(`${note.contactId}-${note.channel}`, note);
 		}
+	}
+	// Once there is a note, the choice was made.
+	if (people.length > 0 && notes.size === 0) {
+		sections.push({ type: "people", key: "people", contacts: people });
 	}
 	for (const [key, note] of notes) {
 		sections.push({ type: "note", key: `note-${key}`, note });
@@ -310,6 +361,7 @@ function Reply({
 	goesOn = false,
 	onAskAgain,
 	onAnswer,
+	onPick,
 }: {
 	message: EveMessage;
 	/** What it shows. */
@@ -321,6 +373,8 @@ function Reply({
 	goesOn?: boolean;
 	onAskAgain?: () => void;
 	onAnswer: (answer: Answer) => Promise<unknown>;
+	/** Left out when this chat can't go on. */
+	onPick?: (contact: Contact) => void;
 }) {
 	const running = message.metadata?.status === "streaming";
 	return (
@@ -334,6 +388,12 @@ function Reply({
 						key={section.key}
 						jobs={section.jobs}
 						applications={applications}
+					/>
+				) : section.type === "people" ? (
+					<ContactCards
+						key={section.key}
+						contacts={section.contacts}
+						onPick={onPick}
 					/>
 				) : section.type === "note" ? (
 					<OutreachCard
@@ -417,6 +477,7 @@ export type ChatAgent = Pick<
 
 export function AgentChat({
 	chatId,
+	agentName,
 	onChatCreated,
 	onNewChat,
 	onSent,
@@ -425,10 +486,17 @@ export function AgentChat({
 }: {
 	/** The chat to reopen. Leave it out to start a new one. */
 	chatId?: string;
-	onChatCreated: (chatId: string) => void;
+	/** Who that chat is with. A new one goes by the prompt that opens it. */
+	agentName?: MochiAgent;
+	onChatCreated: (chatId: string, agent: MochiAgent) => void;
 	onNewChat: () => void;
 	/** Hears of each message they send: the first one, and how many there are. */
-	onSent?: (chatId: string, first: string, count: number) => void;
+	onSent?: (
+		chatId: string,
+		first: string,
+		count: number,
+		agent: MochiAgent,
+	) => void;
 	/** Shown above the conversation, beside the open job. */
 	header: ReactNode;
 	/** Who answers. Only the components page passes its own, and never changes it. */
@@ -444,6 +512,9 @@ export function AgentChat({
 		chatId || hasPendingPrompt() ? undefined : pickGreeting(),
 	);
 
+	// Known before any message is there, so it is the right Mochi from the start.
+	const [mochi] = useState(() => agentName ?? pendingAgent());
+
 	const [reopened] = useState(chatId !== undefined);
 	// Someone who has left the page must not be pulled back to a new chat.
 	const mounted = useRef(false);
@@ -455,16 +526,21 @@ export function AgentChat({
 	}, []);
 
 	const agent = useAgent({
+		agent: mochi,
 		auth: { bearer: async () => token },
 		initialSession: chatId ? { sessionId: chatId, streamIndex: 0 } : undefined,
 		resume: chatId !== undefined,
 		fetch: reopened ? (fetchExisting as typeof fetch) : undefined,
 		onSessionChange: (session) => {
 			const id = session?.sessionId;
-			if (mounted.current && id && id !== chatId) onChatCreated(id);
+			if (mounted.current && id && id !== chatId) onChatCreated(id, mochi);
 		},
 	});
-	const { messages, status, error, send, respond } = agent;
+	const { status, error, send, respond } = agent;
+	const messages = useMemo(
+		() => agent.messages.map(withParts),
+		[agent.messages],
+	);
 
 	useEffect(() => {
 		// The timer lets React's development double mount cancel the first run.
@@ -501,8 +577,8 @@ export function AgentChat({
 	const lastSent = sent.at(-1);
 	const [firstWords] = sent;
 	useEffect(() => {
-		if (chatId && firstWords) onSent?.(chatId, firstWords, sent.length);
-	}, [chatId, firstWords, sent.length, onSent]);
+		if (chatId && firstWords) onSent?.(chatId, firstWords, sent.length, mochi);
+	}, [chatId, firstWords, sent.length, onSent, mochi]);
 
 	const resuming = status === "resuming";
 	const busy = status === "busy";
@@ -511,7 +587,9 @@ export function AgentChat({
 	const asking = openInteractions(agent.view, { kind: "question" }).some(
 		(question) => question.answer === undefined,
 	);
-	const unavailable = error !== undefined && isUnavailable(error);
+	// A new chat that never opened isn't over: that is a failure to try again.
+	const unavailable =
+		chatId !== undefined && error !== undefined && isUnavailable(error);
 	const closed = overLimit || unavailable;
 	const last = messages.at(-1);
 	const working = busy && !overLimit && !asking;
@@ -594,8 +672,11 @@ export function AgentChat({
 		const job = jobId ? jobsById.get(jobId) : undefined;
 		// About the same job, not whichever one the words could also mean.
 		if (job) tellPressed(job);
-		// From the morning brief: with what it was about, not only the words.
-		else if (message && askedFromBrief(message.parts)) {
+		// From another button: with what it was about, not only the words.
+		else if (
+			message &&
+			(askedFromBrief(message.parts) || pickedContactId(message.parts))
+		) {
 			const parts = message.parts.flatMap((part) =>
 				part.type === "text"
 					? [{ type: "text" as const, text: part.text }]
@@ -679,6 +760,15 @@ export function AgentChat({
 				goesOn={goesOn}
 				onAskAgain={onAskAgain}
 				onAnswer={(answer) => respond([answer])}
+				onPick={
+					closed
+						? undefined
+						: (contact) => {
+								send(pickMessage(contact), { turnPolicy: "queue" }).catch(
+									() => {},
+								);
+							}
+				}
 			/>
 		);
 	}
@@ -738,192 +828,201 @@ export function AgentChat({
 	const endsInReply = replyTo(messages.length - 1, false) !== null;
 
 	return (
-		<div className="flex h-dvh">
-			<div className="flex min-w-0 flex-1 flex-col pt-[calc(0.375rem+env(safe-area-inset-top,0px))] pr-[env(safe-area-inset-right,0px)] pl-[env(safe-area-inset-left,0px)]">
-				{header}
-				{loading ? (
-					<div aria-busy="true" className="flex-1 px-4 pt-8 md:px-6">
-						<div className={cn(COLUMN, "flex gap-2.5 md:gap-3")}>
-							<span className="sr-only">Loading chat</span>
-							<MochiPicture />
-							<div className="flex flex-1 flex-col gap-3 pt-1">
-								<Skeleton className="h-4 w-11/12" />
-								<Skeleton className="h-4 w-3/4" />
+		<MochiAgentContext value={mochi}>
+			<div className="flex h-dvh">
+				<div className="flex min-w-0 flex-1 flex-col pt-[calc(0.375rem+env(safe-area-inset-top,0px))] pr-[env(safe-area-inset-right,0px)] pl-[env(safe-area-inset-left,0px)]">
+					{header}
+					{loading ? (
+						<div aria-busy="true" className="flex-1 px-4 pt-8 md:px-6">
+							<div className={cn(COLUMN, "flex gap-2.5 md:gap-3")}>
+								<span className="sr-only">Loading chat</span>
+								<MochiPicture />
+								<div className="flex flex-1 flex-col gap-3 pt-1">
+									<Skeleton className="h-4 w-11/12" />
+									<Skeleton className="h-4 w-3/4" />
+								</div>
 							</div>
 						</div>
-					</div>
-				) : (
-					<ChatScroller
-						className="flex-1"
-						viewportClassName="scroll-fade px-4 pt-8 pb-8 md:px-6"
-					>
-						<MessageScrollerContent
-							aria-busy={busy}
-							className={cn(COLUMN, "gap-10")}
+					) : (
+						<ChatScroller
+							className="flex-1"
+							viewportClassName="scroll-fade px-4 pt-8 pb-8 md:px-6"
 						>
-							{greeting && (
-								<MessageScrollerItem>
-									<ChatRow from="mochi">
-										{name !== undefined && (
-											<ChatText from="mochi">
-												{MOCHI_GREETINGS[greeting](name ? ` ${name}` : "")}
-											</ChatText>
-										)}
-									</ChatRow>
-								</MessageScrollerItem>
-							)}
-							{rowsAt(0)}
-							<AnimatePresence initial={false}>
-								{messages.map((message, index) => {
-									const others = rowsAt(index + 1);
-									if (message.metadata?.imported || repeated.has(message.id)) {
-										return others;
-									}
-									if (message.role === "user") {
-										const text = textOf(message);
-										const press = stepsAfterPress(index);
-										const writing = working && index >= messages.length - 2;
-										const notStarted = !writing && press?.notStarted;
-										const steps = notStarted || press?.steps;
+							<MessageScrollerContent
+								aria-busy={busy}
+								className={cn(COLUMN, "gap-10")}
+							>
+								{greeting && (
+									<MessageScrollerItem>
+										<ChatRow from="mochi">
+											{name !== undefined && (
+												<ChatText from="mochi">
+													{MOCHI_GREETINGS[greeting](name ? ` ${name}` : "")}
+												</ChatText>
+											)}
+										</ChatRow>
+									</MessageScrollerItem>
+								)}
+								{rowsAt(0)}
+								<AnimatePresence initial={false}>
+									{messages.map((message, index) => {
+										const others = rowsAt(index + 1);
+										if (
+											message.metadata?.imported ||
+											repeated.has(message.id)
+										) {
+											return others;
+										}
+										if (message.role === "user") {
+											const text = textOf(message);
+											const press = stepsAfterPress(index);
+											const writing = working && index >= messages.length - 2;
+											const notStarted = !writing && press?.notStarted;
+											const steps = notStarted || press?.steps;
+											const reply =
+												press &&
+												!press.unsure &&
+												!notStarted &&
+												replyTo(index + 1, steps !== null || press.thinking);
+											return (
+												<Fragment key={message.id}>
+													<MessageScrollerItem
+														// Sending scrolls the message to the top. The first
+														// one stays under the greeting it answers.
+														anchor={!greeting || message.id !== firstSent?.id}
+													>
+														<ChatRow from="person">
+															<ChatText
+																from="person"
+																actions={<MessageActions text={text} />}
+															>
+																{text}
+															</ChatText>
+														</ChatRow>
+													</MessageScrollerItem>
+													{/* One reply from start to end: Mochi's words, then every
+												    step of the application. */}
+													{press &&
+														(reply || steps || press.thinking || writing) && (
+															<MessageScrollerItem>
+																<ChatRow
+																	from="mochi"
+																	waiting={press.waiting}
+																	aside={press.stop}
+																	thinking={
+																		press.thinking ||
+																		(!reply && !steps && writing)
+																	}
+																>
+																	{reply || steps ? (
+																		<>
+																			{reply}
+																			{steps}
+																		</>
+																	) : null}
+																</ChatRow>
+															</MessageScrollerItem>
+														)}
+													{others}
+												</Fragment>
+											);
+										}
 										const reply =
-											press &&
-											!press.unsure &&
-											!notStarted &&
-											replyTo(index + 1, steps !== null || press.thinking);
+											stepsAfterPress(index - 1) === null &&
+											replyTo(index, false);
 										return (
 											<Fragment key={message.id}>
-												<MessageScrollerItem
-													// Sending scrolls the message to the top. The first
-													// one stays under the greeting it answers.
-													anchor={!greeting || message.id !== firstSent?.id}
-												>
-													<ChatRow from="person">
-														<ChatText
-															from="person"
-															actions={<MessageActions text={text} />}
+												{reply && (
+													<MessageScrollerItem>
+														<ChatRow
+															from="mochi"
+															thinking={isThinkingAt(index)}
+															waiting={waitingForTool}
 														>
-															{text}
-														</ChatText>
-													</ChatRow>
-												</MessageScrollerItem>
-												{/* One reply from start to end: Mochi's words, then every
-												    step of the application. */}
-												{press &&
-													(reply || steps || press.thinking || writing) && (
-														<MessageScrollerItem>
-															<ChatRow
-																from="mochi"
-																waiting={press.waiting}
-																aside={press.stop}
-																thinking={
-																	press.thinking ||
-																	(!reply && !steps && writing)
-																}
-															>
-																{reply || steps ? (
-																	<>
-																		{reply}
-																		{steps}
-																	</>
-																) : null}
-															</ChatRow>
-														</MessageScrollerItem>
-													)}
+															{reply}
+															{message === last && ending}
+														</ChatRow>
+													</MessageScrollerItem>
+												)}
 												{others}
 											</Fragment>
 										);
-									}
-									const reply =
-										stepsAfterPress(index - 1) === null &&
-										replyTo(index, false);
-									return (
-										<Fragment key={message.id}>
-											{reply && (
-												<MessageScrollerItem>
-													<ChatRow
-														from="mochi"
-														thinking={isThinkingAt(index)}
-														waiting={waitingForTool}
-													>
-														{reply}
-														{message === last && ending}
-													</ChatRow>
-												</MessageScrollerItem>
-											)}
-											{others}
-										</Fragment>
-									);
-								})}
-							</AnimatePresence>
-							{working && !replying && !pressIsLast && !replyIsToPress && (
-								<MessageScrollerItem>
-									<ChatRow from="mochi" thinking waiting={waitingForTool} />
-								</MessageScrollerItem>
-							)}
-							{closed ? (
-								<MessageScrollerItem>
-									<ChatRow from="mochi">
-										{why === "ours" ? (
-											<Ending
-												text={NO_REPLY.ours}
-												action="Start a new chat"
-												onAction={onNewChat}
-											/>
-										) : (
-											<MochiScene
-												kind="over"
-												text={
-													overLimit ? "This chat used up its tokens" : undefined
-												}
-												note={
-													overLimit
-														? "Tokens cost money. Each chat gets about $1.50 of them, so one long chat can’t burn through it all."
-														: "A chat closes after 30 days without a message, or when it uses up its tokens."
-												}
-												action="Start a new chat"
-												onAction={onNewChat}
-											/>
-										)}
-									</ChatRow>
-								</MessageScrollerItem>
-							) : (
-								ending &&
-								!endsInReply && (
+									})}
+								</AnimatePresence>
+								{working && !replying && !pressIsLast && !replyIsToPress && (
 									<MessageScrollerItem>
-										<ChatRow from="mochi">{ending}</ChatRow>
+										<ChatRow from="mochi" thinking waiting={waitingForTool} />
 									</MessageScrollerItem>
-								)
-							)}
-						</MessageScrollerContent>
-					</ChatScroller>
-				)}
+								)}
+								{closed ? (
+									<MessageScrollerItem>
+										<ChatRow from="mochi">
+											{why === "ours" ? (
+												<Ending
+													text={NO_REPLY.ours}
+													action="Start a new chat"
+													onAction={onNewChat}
+												/>
+											) : (
+												<MochiScene
+													kind="over"
+													text={
+														overLimit
+															? "This chat used up its tokens"
+															: undefined
+													}
+													note={
+														overLimit
+															? "Tokens cost money. Each chat gets about $1.50 of them, so one long chat can’t burn through it all."
+															: mochi === "general"
+																? "A chat closes after 30 days without a message, or when it uses up its tokens."
+																: "It can’t be opened anymore."
+													}
+													action="Start a new chat"
+													onAction={onNewChat}
+												/>
+											)}
+										</ChatRow>
+									</MessageScrollerItem>
+								) : (
+									ending &&
+									!endsInReply && (
+										<MessageScrollerItem>
+											<ChatRow from="mochi">{ending}</ChatRow>
+										</MessageScrollerItem>
+									)
+								)}
+							</MessageScrollerContent>
+						</ChatScroller>
+					)}
 
-				<div className="px-4 pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))] md:px-6">
-					<InputMessage
-						className={COLUMN}
-						value={draft}
-						onValueChange={setDraft}
-						onSend={(text) => {
-							setDraft("");
-							sendMessage(text);
-						}}
-						disabled={resuming || closed}
-						status={busy ? "streaming" : error ? "error" : "idle"}
-						onStop={() => {
-							// Nothing left to stop when the reply has just ended.
-							agent.cancel().catch(() => {});
-						}}
-						queue={queue}
-						onQueueChange={setQueue}
-						history={sent}
-						maxRows={8}
-						placeholder="Message Mochi"
-						textareaProps={{ "aria-label": "Message Mochi" }}
-					/>
+					<div className="px-4 pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))] md:px-6">
+						<InputMessage
+							className={COLUMN}
+							value={draft}
+							onValueChange={setDraft}
+							onSend={(text) => {
+								setDraft("");
+								sendMessage(text);
+							}}
+							disabled={resuming || closed}
+							status={busy ? "streaming" : error ? "error" : "idle"}
+							onStop={() => {
+								// Nothing left to stop when the reply has just ended.
+								agent.cancel().catch(() => {});
+							}}
+							queue={queue}
+							onQueueChange={setQueue}
+							history={sent}
+							maxRows={8}
+							placeholder="Message Mochi"
+							textareaProps={{ "aria-label": "Message Mochi" }}
+						/>
+					</div>
 				</div>
-			</div>
 
-			<JobDetailPanel match={panelJob} applications={applications} inChat />
-		</div>
+				<JobDetailPanel match={panelJob} applications={applications} inChat />
+			</div>
+		</MochiAgentContext>
 	);
 }

@@ -36,6 +36,8 @@ const SESSION = {
 	email: "sam.rivera@example.com",
 	mode: "sandbox" as const,
 	async setMode() {},
+	tourSeen: true,
+	async markTourSeen() {},
 	signOut() {},
 };
 const DASHBOARD: Omit<Dashboard, "balance" | "updateBalance"> = {

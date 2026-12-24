@@ -2,6 +2,7 @@ import { useAction } from "convex/react";
 import { ConvexError } from "convex/values";
 import { type FormEvent, useId, useState } from "react";
 import { errorMessage } from "@/components/session";
+import { SignInMochis } from "@/components/sign-in-mochis";
 import { TsentaLogo } from "@/components/tsenta-logo";
 import { Button } from "@/components/ui/button";
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
@@ -59,8 +60,10 @@ export function SignIn({
 	}
 
 	return (
-		<main className="grid min-h-dvh place-items-center bg-surface-1 px-6 py-12">
-			<div className="flex w-full max-w-[340px] flex-col">
+		<main className="flex min-h-dvh flex-col bg-surface-1">
+			{/* As much room above as below, so the form is centered until the window is short. */}
+			<div className="flex-[1_1_0px]" />
+			<div className="mx-auto flex w-full max-w-[388px] flex-col px-6 py-10">
 				<TsentaLogo className="h-11 self-start" />
 				<h1
 					className={cn(typeClass("title", size), "mt-8 text-foreground")}
@@ -68,15 +71,18 @@ export function SignIn({
 				>
 					{sent ? "Check your email" : "Sign in to Tsenta"}
 				</h1>
-				<p
-					className={cn(typeClass("body", size), "mt-1 text-muted-foreground")}
-				>
-					{sent
-						? `Enter the 6-digit code sent to ${sent.sentTo}.`
-						: ended
-							? "Your Tsenta connection ended. Sign in again to carry on where you were."
-							: "We’ll email you a code. If you’re new, this creates your Tsenta account."}
-				</p>
+				{(sent || ended) && (
+					<p
+						className={cn(
+							typeClass("body", size),
+							"mt-1 text-muted-foreground",
+						)}
+					>
+						{sent
+							? `Enter the 6-digit code sent to ${sent.sentTo}.`
+							: "Your Tsenta connection ended. Sign in again to carry on where you were."}
+					</p>
+				)}
 
 				<form
 					className="mt-6 flex flex-col gap-4"
@@ -141,6 +147,9 @@ export function SignIn({
 						</Button>
 					)}
 				</form>
+			</div>
+			<div className="flex flex-[1_1_0px] flex-col justify-end">
+				<SignInMochis />
 			</div>
 		</main>
 	);

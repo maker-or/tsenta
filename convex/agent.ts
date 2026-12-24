@@ -26,6 +26,7 @@ import {
 	unexpected,
 } from "./lib/jobs";
 import { hasAnswer, parseMail, parseMailList } from "./lib/mail";
+import { withEmails } from "./lib/emails";
 import {
 	asLabel,
 	asNumber,
@@ -184,25 +185,85 @@ export const findJobs = action({
 	},
 });
 
+/** A posting in full, with what it says about the company. */
+async function readPosting(callTool: CallTool, jobId: string) {
+	const result = await callTool("get-job-details", { jobId });
+	const raw = asRecord(result.job) ?? result;
+	const job = parseJob(raw);
+	if (!job) throw unexpected("get-job-details", raw);
+	const description = asString(raw.description);
+	return {
+		...job,
+		...jobFacts(raw),
+		description: description
+			? plainText(description).slice(0, MAX_DESCRIPTION)
+			: null,
+	};
+}
+
 export const getJob = action({
 	args: { ...caller, jobId: v.string() },
 	handler: async (ctx, { jobId, ...args }) => {
 		const callTool = await tsentaForAgent(ctx, args);
-		const [result, application] = await Promise.all([
-			callTool("get-job-details", { jobId }),
+		const [posting, application] = await Promise.all([
+			readPosting(callTool, jobId),
 			applicationFor(ctx, args.userId, callTool, jobId),
 		]);
-		const raw = asRecord(result.job) ?? result;
-		const job = parseJob(raw);
-		if (!job) throw unexpected("get-job-details", raw);
-		const description = asString(raw.description);
+		return { ...posting, application };
+	},
+});
+
+const same = (a: string | null | undefined, b: string | null | undefined) =>
+	!!a && !!b && a.trim().toLowerCase() === b.trim().toLowerCase();
+
+/** The one that is surely meant: by its role, or because there is no other. */
+function theOne<T extends { title: string | null }>(jobs: T[], role?: string) {
+	const named = jobs.filter((job) => same(job.title, role));
+	if (role) return named.at(0);
+	return jobs.length === 1 ? jobs[0] : undefined;
+}
+
+/**
+ * The posting behind something they applied to. Applications know their job. One
+ * tracked from elsewhere doesn't, so that is looked for by company and role. Null
+ * when it can't be told which job it was: never a guess.
+ */
+async function appliedPosting(
+	ctx: ActionCtx,
+	userId: Id<"users">,
+	callTool: CallTool,
+	about: { applicationId?: string; company?: string; role?: string },
+) {
+	const { applications } = await readApplications(ctx, userId, callTool);
+	const { applicationId, company, role } = about;
+	const application =
+		(applicationId && applications.find(({ id }) => id === applicationId)) ||
+		theOne(
+			applications.filter((row) => same(row.companyName, company)),
+			role,
+		);
+	if (application?.jobId) return await readPosting(callTool, application.jobId);
+	const name = company ?? application?.companyName;
+	if (!name) return null;
+	const found = await callTool("get-job-recommendations", {
+		search: name.replaceAll("|", " "),
+		searchScope: "all",
+		datePosted: "all",
+		limit: 50,
+	});
+	const job = theOne(
+		parseJobs(found).filter((row) => same(row.companyName, name)),
+		role ?? application?.title ?? undefined,
+	);
+	return job ? await readPosting(callTool, job.id) : null;
+}
+
+export const getAppliedJob = action({
+	args: { ...caller, company: v.string(), role: v.optional(v.string()) },
+	handler: async (ctx, { company, role, ...args }) => {
+		const callTool = await tsentaForAgent(ctx, args);
 		return {
-			...job,
-			...jobFacts(raw),
-			application,
-			description: description
-				? plainText(description).slice(0, MAX_DESCRIPTION)
-				: null,
+			job: await appliedPosting(ctx, args.userId, callTool, { company, role }),
 		};
 	},
 });
@@ -407,30 +468,78 @@ const usageOf = (raw: unknown) => {
 	return { lookupsLeftToday: remaining };
 };
 
+/** How many people the chat shows as cards (src/components/agent-chat.tsx). */
+const SHOWN_CONTACTS = 3;
+
 export const findContacts = action({
 	args: {
 		...caller,
 		company: v.optional(v.string()),
 		applicationId: v.optional(v.string()),
+		role: v.optional(v.string()),
 	},
-	handler: async (ctx, { secret, userId, company, applicationId }) => {
+	handler: async (ctx, { secret, userId, company, applicationId, role }) => {
 		await requireAgent(secret);
 		const callTool = await networkFor(ctx, userId);
 		const result = await callTool(
 			"find-networking-contacts",
 			applicationId ? { applicationId } : { company },
 		);
+		// The people are what they asked for, so they show without the posting too.
+		const job = await appliedPosting(
+			ctx,
+			userId,
+			await tsentaFor(ctx, userId),
+			{
+				applicationId,
+				company:
+					asString(asRecord(result.company)?.name) ?? company ?? undefined,
+				role: role ?? asString(result.jobTitle) ?? undefined,
+			},
+		).catch(() => null);
+		const recommended = parseContact(asRecord(result.recommendedContact));
+		// The first few show as cards: the best one, then whoever they share a past with.
+		const rank = (contact: NonNullable<typeof recommended>) =>
+			contact.contactId === recommended?.contactId
+				? 0
+				: contact.connectionReason
+					? 1
+					: 2;
+		const people = asRecords(result.contacts)
+			.map(parseContact)
+			.filter((contact) => contact !== null)
+			// Only the recommended one comes with why, so it is kept.
+			.map((contact) =>
+				contact.contactId === recommended?.contactId ? recommended : contact,
+			)
+			.sort((a, b) => rank(a) - rank(b))
+			.slice(0, 8);
+		const { contacts, lookupsLeftToday } = await withEmails(
+			people,
+			usageOf(result.usage).lookupsLeftToday,
+			SHOWN_CONTACTS,
+			async (contactId) => {
+				const looked = await callTool("find-contact-email", { contactId });
+				return {
+					outcome: asString(looked.outcome),
+					contact: parseContact(asRecord(looked.contact)),
+					...usageOf(looked.usage),
+				};
+			},
+		);
 		return {
+			/** What the note is about. Null when we can't tell which posting it was. */
+			job,
 			outcome: asString(result.outcome),
 			message: asString(result.message),
 			company: asString(asRecord(result.company)?.name) ?? company ?? null,
 			jobTitle: asString(result.jobTitle),
-			recommended: parseContact(asRecord(result.recommendedContact)),
-			contacts: asRecords(result.contacts)
-				.map(parseContact)
-				.filter((contact) => contact !== null)
-				.slice(0, 8),
-			...usageOf(result.usage),
+			recommended:
+				contacts.find(
+					({ contactId }) => contactId === recommended?.contactId,
+				) ?? recommended,
+			contacts,
+			lookupsLeftToday,
 		};
 	},
 });
@@ -512,7 +621,7 @@ function aboutBrief(
 	if (part === "prepare") {
 		const item = brief.prepare.at(index);
 		if (!item) return null;
-		const mail = `The mail it is about: read_mail with messageId ${JSON.stringify(item.messageId)}. Read it first.`;
+		const mail = `The mail it is about: read_mail with messageId ${JSON.stringify(item.messageId)}. Read it first. Then read the job with get_applied_job for ${JSON.stringify(item.company)}.`;
 		switch (item.kind) {
 			case "interview":
 				return `${mail} Then check their profile. Tell them in one or two sentences what this interview will be about, then ask your first practice question. Ask one at a time, and give short, honest feedback on each answer.`;
@@ -536,7 +645,7 @@ function aboutBrief(
 		const where = item.applicationId
 			? `applicationId ${JSON.stringify(item.applicationId)}`
 			: `company ${JSON.stringify(item.company)}`;
-		return `They applied to ${JSON.stringify(item.role)} at ${JSON.stringify(item.company)} ${item.days} days before that brief. First look with list_mail for ${JSON.stringify(item.company)}: if the employer has answered since, tell them that instead. Otherwise call find_contacts with ${where}, and go on until you have saved a note with save_note.`;
+		return `They applied to ${JSON.stringify(item.role)} at ${JSON.stringify(item.company)} ${item.days} days before that brief. First look with list_mail for ${JSON.stringify(item.company)}: if the employer has answered since, tell them that instead. Otherwise call find_contacts with ${where} and role ${JSON.stringify(item.role)}, and let them choose who to write to.`;
 	}
 	return null;
 }

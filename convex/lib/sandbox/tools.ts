@@ -29,6 +29,7 @@ import {
 	historyRow,
 	mailbox,
 	NETWORK_LIMIT,
+	PAST_JOBS,
 } from "./network";
 
 type Json = Record<string, unknown>;
@@ -571,7 +572,11 @@ export const TOOLS: Record<string, Tool> = {
 						?.toLowerCase()
 						.includes((name || kind).toLowerCase()) === true;
 		};
-		const matches = JOBS.filter(
+		// Jobs from before turn up only when every field is searched, which the app does
+		// to find the posting behind an old application, and never to suggest jobs.
+		const pool =
+			input.searchScope === "all" ? [...JOBS, ...PAST_JOBS] : JOBS;
+		const matches = pool.filter(
 			(job) =>
 				job.daysAgo <= days[datePosted] &&
 				!excludeJobIds?.includes(job.id) &&
@@ -611,7 +616,11 @@ export const TOOLS: Record<string, Tool> = {
 	},
 
 	"get-job-details": (_ctx, _account, { jobId }) => ({
-		job: jobPosting(jobFor(String(jobId)), true, Date.now()),
+		job: jobPosting(
+			PAST_JOBS.find((job) => job.id === jobId) ?? jobFor(String(jobId)),
+			true,
+			Date.now(),
+		),
 	}),
 
 	"get-matching-profile-summary": (_ctx, account) => ({
@@ -1198,7 +1207,7 @@ export const TOOLS: Record<string, Tool> = {
 			};
 		}
 		if (!known) {
-			network.used++;
+			// Uses no lookup of its own, as in the one real check (convex/lib/emails.ts).
 			network.checked.push(contact.contactId);
 			await ctx.db.patch("sandboxAccounts", account._id, { network });
 		}

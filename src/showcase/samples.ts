@@ -1,4 +1,5 @@
 import type { JobMatch } from "@/components/dashboard-data";
+import type { PastChat } from "@/components/past-chats";
 import type { Application } from "@/components/use-applications";
 import { parseJob } from "../../convex/lib/jobs";
 import { compareResumes } from "../../convex/lib/resumeDiff";
@@ -73,4 +74,19 @@ export const olderApplications = [
 	olderApplication("Data Engineer", "Hollis & Reed", "other"),
 	olderApplication("Design Technologist", "Juniper Works", "form"),
 	olderApplication("Accessibility Engineer", "Clearwater", "resume"),
+];
+
+/** Below the open chat in the menu of past ones: one with each Mochi. */
+export const EARLIER_CHATS: PastChat[] = [
+	{
+		chatId: "2",
+		title: "Help me practise for my interview with Copperline.",
+		agent: "interviews",
+	},
+	{
+		chatId: "3",
+		title: "Who at Quillstone could refer me for Design Engineer?",
+		agent: "connections",
+	},
+	{ chatId: "4", title: "Is the Pebble & Oak posting worth my time?" },
 ];

@@ -27,12 +27,16 @@ const MODES = [
 export function LogoMenu({
 	brief,
 	onBrief,
+	onTour,
+	onComponents,
 	mode,
 	onMode,
 }: {
 	/** Undefined until it is known. */
 	brief: BriefState | undefined;
 	onBrief: () => void;
+	onTour: () => void;
+	onComponents: () => void;
 	mode: Mode;
 	onMode: (mode: Mode) => void;
 }) {
@@ -40,6 +44,7 @@ export function LogoMenu({
 	return (
 		<DropdownMenu>
 			<DropdownTrigger
+				data-tour="logo"
 				aria-label="Tsenta menu"
 				className="-mx-2 cursor-pointer self-start rounded-full px-2 outline-none transition-colors duration-80 hover:bg-hover focus-visible:outline-2 focus-visible:outline-[var(--focus-ring)] active:bg-active data-[popup-open]:bg-active"
 			>
@@ -47,7 +52,7 @@ export function LogoMenu({
 			</DropdownTrigger>
 			<DropdownContent
 				className="w-60"
-				checkedIndex={1 + MODES.findIndex(({ value }) => value === mode)}
+				checkedIndex={2 + MODES.findIndex(({ value }) => value === mode)}
 			>
 				<MenuItem
 					index={0}
@@ -56,11 +61,17 @@ export function LogoMenu({
 					disabled={brief === undefined || brief === "making"}
 					onSelect={onBrief}
 				/>
+				<MenuItem
+					index={1}
+					icon={icons.info}
+					label="Take a tour"
+					onSelect={onTour}
+				/>
 				<DropdownSeparator />
 				{MODES.map(({ value, label }, at) => (
 					<MenuItem
 						key={value}
-						index={at + 1}
+						index={at + 2}
 						label={label}
 						checked={value === mode}
 						onSelect={() => {
@@ -68,6 +79,13 @@ export function LogoMenu({
 						}}
 					/>
 				))}
+				<DropdownSeparator />
+				<MenuItem
+					index={2 + MODES.length}
+					icon={icons["square-library"]}
+					label="Components"
+					onSelect={onComponents}
+				/>
 			</DropdownContent>
 		</DropdownMenu>
 	);

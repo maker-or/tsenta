@@ -4,7 +4,7 @@ import { AgentChat } from "@/components/agent-chat";
 import { AgentHeader } from "@/components/agent-header";
 import { PatienceContext } from "@/components/cant-reach-tsenta";
 import type { JobMatch } from "@/components/dashboard-data";
-import { PastChats } from "@/components/past-chats";
+import { type PastChat, PastChats } from "@/components/past-chats";
 import { StartsUnsentContext } from "@/components/question-steps";
 import { type FormField, SKIP_FORM } from "@/lib/inline-form";
 import {
@@ -24,7 +24,7 @@ import {
 } from "@/showcase/pretend-applying";
 import { PretendBackend } from "@/showcase/pretend-backend";
 import { pretendMochi, type Step, type Turn } from "@/showcase/pretend-mochi";
-import { jobs as allJobs, longJob } from "@/showcase/samples";
+import { jobs as allJobs, EARLIER_CHATS, longJob } from "@/showcase/samples";
 
 const NEW = {
 	new: ["Empty", "A new chat, before anyone has said anything."],
@@ -49,14 +49,6 @@ const ANSWERED = {
 	answer: [
 		"Long answer",
 		"A reply with headings, lists, a table and a link, to see how they all look.",
-	],
-	email: [
-		"Referral email",
-		"Mochi found someone who can refer you, and wrote to them. You send it.",
-	],
-	linkedin: [
-		"Referral on LinkedIn",
-		"There is no email for this person, so it is a short LinkedIn note.",
 	],
 	noCredit: [
 		"Our AI credit ran out",
@@ -92,7 +84,7 @@ const PICTURES = {
 	],
 	closed: [
 		"This chat is over",
-		"Everything Mochi reads and writes costs tokens, and tokens cost us money. So each chat gets about $1.50 of them: 10 million read, or 1 million written. A chat also closes after 30 days without a message. Either way, you start a new one.",
+		"Everything Mochi reads and writes costs tokens, and tokens cost us money. So each general chat gets about $1.50 of them: 10 million read, or 1 million written. A chat also closes after 30 days without a message. Either way, you start a new one.",
 	],
 	"start-other": [
 		"Applying didn’t start",
@@ -157,17 +149,12 @@ const ANSWERS = JSON.stringify({
 	[QUESTIONS[1].label]: "2027-02-01",
 });
 
-const PAST_CHATS = [
-	{ chatId: "pretend", title: "Find me a few frontend jobs" },
-	{ chatId: "2", title: "Is the Pebble & Oak posting worth my time?" },
-	{
-		chatId: "3",
-		title:
-			"I’d like something remote, with a small team where accessibility is taken",
-	},
+const ASK = "Find me a few frontend jobs";
+const PAST_CHATS: PastChat[] = [
+	{ chatId: "pretend", title: ASK },
+	...EARLIER_CHATS,
 ];
 
-const ASK = "Find me a few frontend jobs";
 const LONG_ASK = `${ASK}. I’ve spent four years on React and TypeScript, mostly on design systems, and I’d like something where accessibility is taken seriously. Remote is best, but I could do two days a week in an office if it’s close to Oakland. I’d rather not work on ads or gambling, and I’d like a team that is small enough for me to know everyone, with people I can learn from.`;
 const COMPARE = "How do I compare with that job?";
 const LONG_COMPARE = `${COMPARE} I’m not sure four years is enough, and most of that was on one product. I’ve done a lot of accessibility work, but I never wrote much of it down, and I’ve only used Storybook on the side. Tell me what stands out, what is missing, and what I should change on my resume before I apply.`;
@@ -176,51 +163,6 @@ const ON_IT = "I’m on it. I’ll tell you when I need you.";
 const FORM: Step[] = [
 	{ say: "A few quick questions, so I look in the right places." },
 	{ ask: QUESTIONS },
-];
-
-const contact = {
-	contactId: "contact",
-	fullName: "Priya Raman",
-	title: "Senior Frontend Engineer",
-	connectionReason: "You both worked at Harbor Labs",
-};
-/** From the brief's referral button to a note that is ready to send. */
-const referral = (channel: "email" | "linkedin"): Turn[] => [
-	{
-		person:
-			"Find someone at Harborlight Health who could refer me for Frontend Engineer, and write them a note.",
-	},
-	{
-		mochi: [
-			{ use: "find_contacts", output: { contacts: [contact] } },
-			{
-				use: "save_note",
-				output: {
-					contactId: contact.contactId,
-					fullName: contact.fullName,
-					companyName: "Harborlight Health",
-					channel,
-					...(channel === "email"
-						? {
-								to: "priya.raman@example.com",
-								subject: "Frontend Engineer at Harborlight Health",
-								message:
-									"Hi Priya,\n\nWe both worked at Harbor Labs, so I hope you don’t mind me writing. I applied for the Frontend Engineer role at Harborlight Health two weeks ago. If you think I’d be a fit, would you be open to referring me? I’m happy to send my resume.\n\nSam",
-							}
-						: {
-								to: null,
-								subject: null,
-								message:
-									"Hi Priya, we both worked at Harbor Labs. I applied for Frontend Engineer at Harborlight Health and would love your view. Open to connecting?",
-							}),
-					linkedinUrl: "https://www.linkedin.com/in/example",
-				},
-			},
-			{
-				say: "I picked Priya because you both worked at Harbor Labs. Read it over, then send it yourself.",
-			},
-		],
-	},
 ];
 
 const search = (jobs: JobMatch[]): Step => ({
@@ -265,9 +207,6 @@ function openingOf(
 			};
 		case "jobs":
 			return { turns: found };
-		case "email":
-		case "linkedin":
-			return { turns: referral(conversation) };
 		case "noJobs":
 			return {
 				turns: [

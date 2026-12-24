@@ -22,7 +22,8 @@ export type Step =
 	/** Shows a form. Without an answer it is still waiting for one. */
 	| { ask: FormField[]; answer?: Answer };
 export type Turn =
-	| { person: string }
+	/** `hidden` is what a button in the brief sends along, and nobody sees. */
+	| { person: string; hidden?: string }
 	| { press: JobMatch }
 	| { mochi: Step[]; writing?: boolean };
 
@@ -181,8 +182,13 @@ export function pretendMochi({
 
 	// The conversation so far.
 	for (const turn of turns) {
-		if ("person" in turn) add("user", [{ type: "text", text: turn.person }]);
-		else if ("press" in turn) add("user", pressMessage(turn.press, []));
+		if ("person" in turn) {
+			const words = [turn.person, ...(turn.hidden ? [turn.hidden] : [])];
+			add(
+				"user",
+				words.map((text) => ({ type: "text", text })),
+			);
+		} else if ("press" in turn) add("user", pressMessage(turn.press, []));
 		else {
 			const id = add("assistant", [], turn.writing);
 			turn.mochi.forEach((step, at) => {

@@ -3,7 +3,7 @@ import {
 	ApplicationAction,
 	ApplicationStatus,
 } from "@/components/application-timeline";
-import { OpenFolioIllustration } from "@/components/empty-state-illustrations";
+import { EmptyApplicationsMochi } from "@/components/empty-applications-mochi";
 import { LoadError } from "@/components/load-error";
 import { Button } from "@/components/ui/button";
 import {
@@ -126,7 +126,7 @@ export function YourApplicationsSection({
 			)}
 			{rows?.length === 0 && (
 				<div className="flex flex-col items-center justify-center gap-1.5 px-6 py-8 text-center">
-					<OpenFolioIllustration className="h-[116px] w-[155px] text-foreground" />
+					<EmptyApplicationsMochi className="h-[132px] w-[186px]" />
 					<p
 						className={cn(typeClass("subtitle", size), "text-foreground")}
 						style={{ fontVariationSettings: fontWeights.semibold }}

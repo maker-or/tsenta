@@ -64,6 +64,8 @@
 	--animate-mochi-dot: mochi-dot 1.6s ease-in-out infinite;
 	--animate-mochi-dot-color: mochi-dot-color 1.6s ease-in-out infinite;
 	--animate-mochi-swing: mochi-swing 2.4s ease-in-out infinite;
+	--animate-mochi-toss: mochi-toss 2.8s linear infinite;
+	--animate-mochi-wave: mochi-wave 3.2s ease-in-out infinite;
 	--animate-mochi-puff: mochi-puff 2.4s ease-in-out infinite alternate;
 
 	@keyframes mochi-dot {
@@ -96,6 +98,42 @@
 			transform: rotate(5deg);
 		}
 	}
+	/* Up and over once, then a rest. */
+	@keyframes mochi-toss {
+		0%,
+		45%,
+		100% {
+			transform: translateY(0) rotate(0deg);
+			animation-timing-function: cubic-bezier(0.2, 0.6, 0.4, 1);
+		}
+		65% {
+			transform: translateY(-62px) rotate(180deg);
+			animation-timing-function: cubic-bezier(0.6, 0, 0.8, 0.4);
+		}
+		85% {
+			transform: translateY(0) rotate(360deg);
+		}
+		85.01% {
+			transform: translateY(0) rotate(0deg);
+		}
+	}
+
+	/* Two waves, then a rest. */
+	@keyframes mochi-wave {
+		0%,
+		50%,
+		100% {
+			transform: rotate(0deg);
+		}
+		12%,
+		37% {
+			transform: rotate(-9deg);
+		}
+		25% {
+			transform: rotate(7deg);
+		}
+	}
+
 	@keyframes mochi-puff {
 		from {
 			transform: scale(0.95);

@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardFooter } from "@/components/ui/card";
 import { fontWeights } from "@/lib/font-weight";
 import { useIcons } from "@/lib/icon-context";
+import { LinkedInIcon } from "@/lib/icons-keyline";
 
 /** What `save_note` put in the chat, with who it is for from `find_contacts`. */
 export type OutreachNote = {
@@ -61,7 +62,7 @@ export function OutreachCard({ note }: { note: OutreachNote }) {
 				)}
 				{!isEmail && note.linkedinUrl && (
 					<Button
-						leadingIcon={icons.link}
+						leadingIcon={LinkedInIcon}
 						onClick={() => {
 							// LinkedIn can't be handed the words, so they are copied first.
 							navigator.clipboard.writeText(note.message).then(
@@ -75,14 +76,16 @@ export function OutreachCard({ note }: { note: OutreachNote }) {
 							);
 						}}
 					>
-						Copy and open LinkedIn
+						Open in LinkedIn
 					</Button>
 				)}
 				<MessageActions text={note.message} />
 				<output className="basis-full text-[14px] text-muted-foreground">
 					{pasteIt
 						? "Copied. Paste it when you connect."
-						: "Nothing is sent until you send it."}
+						: isEmail
+							? "Nothing is sent until you send it."
+							: "We copy the note. You paste it and send it."}
 				</output>
 			</CardFooter>
 		</Card>

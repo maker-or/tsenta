@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { AppSidebar } from "@/components/app-sidebar";
 import { BriefCard, BriefOnItsWay } from "@/components/brief-card";
+import { CoachMarks, HOME_TOUR_STEPS } from "@/components/coach-marks";
 import { JobSearchComposer } from "@/components/job-search-composer";
 import { type BriefState, LogoMenu } from "@/components/logo-menu";
 import { MonthlySummary } from "@/components/monthly-summary";
@@ -34,6 +35,7 @@ function WithBrief({
 	const [state, setState] = useState(start);
 	const [asked, setAsked] = useState(false);
 	const [mode, setMode] = useState<Mode>("live");
+	const [tourOpen, setTourOpen] = useState(false);
 	const comes = asked && state === "making";
 	useEffect(() => {
 		if (!comes) return;
@@ -80,6 +82,12 @@ function WithBrief({
 								setAsked(true);
 								if (state === "none") setState("making");
 							}}
+							onTour={() => {
+								window.setTimeout(() => setTourOpen(true), 180);
+							}}
+							onComponents={() => {
+								window.location.assign("/components");
+							}}
 						/>
 					}
 					brief={card(false)}
@@ -89,10 +97,19 @@ function WithBrief({
 						{card(true, "w-28")}
 					</div>
 					<div className="mx-auto grid w-full max-w-[640px] gap-12 px-6 pt-10">
-						<Summary />
-						<JobSearchComposer />
+						<div data-tour="summary">
+							<Summary />
+						</div>
+						<div data-tour="composer">
+							<JobSearchComposer />
+						</div>
 					</div>
 				</SidebarInset>
+				<CoachMarks
+					open={tourOpen}
+					steps={HOME_TOUR_STEPS}
+					onClose={() => setTourOpen(false)}
+				/>
 			</SidebarProvider>
 		</PretendBackend>
 	);

@@ -45,6 +45,9 @@ interface Session {
 	/** The real Tsenta, or made-up jobs and people. */
 	mode: Mode;
 	setMode: (mode: Mode) => Promise<unknown>;
+	/** Whether the person has finished or dismissed the product walkthrough. */
+	tourSeen: boolean;
+	markTourSeen: () => Promise<unknown>;
 	signOut: () => void;
 }
 
@@ -127,6 +130,7 @@ function SessionGate({ children }: { children: ReactNode }) {
 	);
 	const endSession = useMutation(api.auth.signOut);
 	const changeMode = useMutation(api.auth.setMode);
+	const seeTour = useMutation(api.auth.markTourSeen);
 
 	const setToken = useCallback((next: string | null) => {
 		writeToken(next);
@@ -152,6 +156,7 @@ function SessionGate({ children }: { children: ReactNode }) {
 
 	const email = user?.email;
 	const mode = user?.mode;
+	const tourSeen = user?.tourSeen ?? true;
 	const session = useMemo<Session | null>(
 		() =>
 			token && email && mode
@@ -160,6 +165,8 @@ function SessionGate({ children }: { children: ReactNode }) {
 						email,
 						mode,
 						setMode: (next) => changeMode({ sessionToken: token, mode: next }),
+						tourSeen,
+						markTourSeen: () => seeTour({ sessionToken: token }),
 						signOut: () => {
 							setEnded(false);
 							void endSession({ sessionToken: token }).catch(() => {});
@@ -167,7 +174,7 @@ function SessionGate({ children }: { children: ReactNode }) {
 						},
 					}
 				: null,
-		[token, email, mode, endSession, changeMode, setToken],
+		[token, email, mode, tourSeen, endSession, changeMode, seeTour, setToken],
 	);
 
 	if (token === null) {

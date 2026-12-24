@@ -1,6 +1,7 @@
 import { Link, useLocation } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { useDashboard } from "@/components/dashboard-data";
+import { SidebarProfile } from "@/components/sidebar-profile";
 import {
 	Sidebar,
 	SidebarContent,
@@ -22,20 +23,26 @@ const NAV_ITEMS = [
 	{ label: "Auto Apply", icon: "rocket" },
 	{ label: "Tracker", icon: "square-library" },
 	{ label: "Networking", icon: "users" },
-	{ label: "Profile", icon: "user" },
 	{ label: "Interview", icon: "message-circle" },
 ] as const satisfies readonly { label: string; icon: IconName }[];
 
-export type NavLabel = (typeof NAV_ITEMS)[number]["label"];
-/** The tabs of the home route, kept in its `tab` search param. */
-export type HomeTab = Exclude<NavLabel, "Dashboard" | "Agent">;
+const HOME_TABS = [
+	"Browse jobs",
+	"Auto Apply",
+	"Tracker",
+	"Networking",
+	"Profile",
+	"Interview",
+] as const;
+
+export type HomeTab = (typeof HOME_TABS)[number];
+export type NavLabel = (typeof NAV_ITEMS)[number]["label"] | "Profile";
 
 export function asHomeTab(value: unknown): HomeTab | undefined {
-	const label = NAV_ITEMS.find((item) => item.label === value)?.label;
-	return label === "Dashboard" || label === "Agent" ? undefined : label;
+	return HOME_TABS.find((label) => label === value);
 }
 
-function navLink(label: NavLabel) {
+function navLink(label: (typeof NAV_ITEMS)[number]["label"]) {
 	// The button puts the icon and label inside the link.
 	if (label === "Agent") return <Link to="/agent" />;
 	return <Link to="/" search={label === "Dashboard" ? {} : { tab: label }} />;
@@ -86,11 +93,12 @@ export function AppSidebar({
 					</SidebarGroupContent>
 				</SidebarGroup>
 			</SidebarContent>
-			<SidebarFooter className="gap-4 p-4">
+			<SidebarFooter className="gap-3 p-4">
 				{brief}
 				{balance.status === "ready" && balance.data !== null && (
 					<UpgradeCreditsCard count={balance.data} />
 				)}
+				<SidebarProfile isActive={active === "Profile"} />
 			</SidebarFooter>
 		</Sidebar>
 	);

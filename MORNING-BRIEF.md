@@ -49,8 +49,8 @@ itself, three tries in all. One with nothing in it never shows.
 ## Buttons
 
 Each one opens Mochi, who starts right away: nothing to type. How the context gets there
-is in `AGENTS.md`. For a referral, Mochi finds the person, looks up the email, and writes
-the note. Only the person can send it.
+is in `AGENTS.md`. For a referral, Mochi shows up to three people as cards, with
+the emails that cost no extra lookup, and writes to the one they choose. Only the person can send it.
 
 ## Checked on a real account
 

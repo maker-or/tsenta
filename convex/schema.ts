@@ -4,6 +4,12 @@ import { briefContent } from "./lib/brief";
 
 /** Where a person's Tsenta calls go: "sandbox" is our stand-in (sandbox.ts), "live"
  * is the real Tsenta. */
+/** The same names as MOCHI_AGENTS in src/lib/mochi-agents.ts. */
+export const mochiAgent = v.union(
+	v.literal("general"),
+	v.literal("interviews"),
+	v.literal("connections"),
+);
 export const tsentaMode = v.union(v.literal("sandbox"), v.literal("live"));
 
 export const approvalKind = v.union(
@@ -77,6 +83,8 @@ export default defineSchema({
 		// Tsenta starts every profile on a guess about work authorization. This says
 		// where the person has answered it themselves. The answer stays in Tsenta.
 		authorizationAnsweredIn: v.optional(tsentaMode),
+		/** When the person dismissed or finished the product walkthrough. */
+		tourSeenAt: v.optional(v.number()),
 	}).index("by_email", ["email"]),
 
 	// Every yes the person gave by pressing a button, for one exact thing. Nothing
@@ -123,6 +131,8 @@ export default defineSchema({
 		/** eve's session id. */
 		chatId: v.string(),
 		title: v.string(),
+		/** Which Mochi it is with. Missing means the general one. */
+		agent: v.optional(mochiAgent),
 		/** What it is about only exists there. Missing means sandbox. */
 		mode: v.optional(tsentaMode),
 		sent: v.number(),

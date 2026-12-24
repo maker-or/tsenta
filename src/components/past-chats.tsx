@@ -1,3 +1,4 @@
+import { MochiAgentContext, MochiPicture } from "@/components/mochi-picture";
 import { Button } from "@/components/ui/button";
 import {
 	DropdownContent,
@@ -7,9 +8,32 @@ import {
 	DropdownTrigger,
 } from "@/components/ui/dropdown";
 import { MenuItem } from "@/components/ui/menu-item";
-import { useIcons } from "@/lib/icon-context";
+import {
+	type IconComponent,
+	type IconComponentProps,
+	useIcons,
+} from "@/lib/icon-context";
+import type { MochiAgent } from "@/lib/mochi-agents";
+import { cn } from "@/lib/utils";
 
-export type PastChat = { chatId: string; title: string };
+export type PastChat = { chatId: string; title: string; agent?: MochiAgent };
+
+/** Which Mochi a chat is with, small enough for a menu row. */
+const pictureOf = (agent: MochiAgent) =>
+	function ChatMochi({ className }: IconComponentProps) {
+		return (
+			<MochiAgentContext value={agent}>
+				<span className={cn("flex", className)}>
+					<MochiPicture className="w-5.5 md:w-5.5" />
+				</span>
+			</MochiAgentContext>
+		);
+	};
+const PICTURES: Record<MochiAgent, IconComponent> = {
+	general: pictureOf("general"),
+	interviews: pictureOf("interviews"),
+	connections: pictureOf("connections"),
+};
 
 /** The clock above the conversation: earlier chats, and a new one. */
 export function PastChats({
@@ -22,7 +46,7 @@ export function PastChats({
 	chats: PastChat[] | undefined;
 	/** The chat that is open. */
 	current?: string;
-	onOpen: (chatId: string) => void;
+	onOpen: (chat: PastChat) => void;
 	onNew: () => void;
 }) {
 	const icons = useIcons();
@@ -56,13 +80,14 @@ export function PastChats({
 							? "Past chats"
 							: "No past chats yet"}
 				</DropdownLabel>
-				{chats?.map(({ chatId, title }, index) => (
+				{chats?.map((chat, index) => (
 					<MenuItem
-						key={chatId}
+						key={chat.chatId}
 						index={index + 1}
-						label={title}
+						icon={PICTURES[chat.agent ?? "general"]}
+						label={chat.title}
 						checked={index === at}
-						onSelect={() => onOpen(chatId)}
+						onSelect={() => onOpen(chat)}
 					/>
 				))}
 			</DropdownContent>
