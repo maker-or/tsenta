@@ -87,7 +87,7 @@ export function AppSidebar({
 										isActive={active === label}
 										render={navLink(label)}
 										onClick={closeDrawer}
-										className="max-md:h-11 max-md:text-base [&_svg]:size-[18px] max-md:[&_svg]:size-5 data-[active=true]:[&_svg]:text-blue-500"
+										className="max-md:h-12 max-md:text-[17px] [&_svg]:size-[18px] max-md:[&_svg]:size-6 data-[active=true]:[&_svg]:text-blue-500"
 									>
 										{label}
 									</SidebarMenuButton>

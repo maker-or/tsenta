@@ -1266,3 +1266,53 @@
 		opacity: 0;
 	}
 }
+
+/* On a phone, text is a step larger and a thumb can hit every button. Fluid's
+   parts read these tokens, and its heights are the classes below, so this is the
+   one place for it. */
+@media (max-width: 767px) {
+  :root {
+    --fs-title: 18px;
+    --lh-title: 24px;
+    --fs-title-compact: 17px;
+    --lh-title-compact: 22px;
+    --fs-subtitle: 16px;
+    --lh-subtitle: 22px;
+    --fs-subtitle-compact: 15px;
+    --lh-subtitle-compact: 20px;
+    --fs-body: 15px;
+    --lh-body: 22px;
+    --fs-body-compact: 14px;
+    --lh-body-compact: 20px;
+    --fs-caption: 14px;
+    --lh-caption: 18px;
+    --fs-caption-compact: 13px;
+    --lh-caption-compact: 18px;
+    --fs-micro: 12px;
+    --lh-micro: 16px;
+    --fs-micro-compact: 12px;
+    --lh-micro-compact: 14px;
+  }
+
+  :is(button, a):not([role="tab"]).h-7 {
+    min-height: 40px;
+  }
+  :is(button, a):not([role="tab"]).h-9,
+  [role^="menuitem"].h-9 {
+    min-height: 44px;
+  }
+  :is(button, a).w-7 {
+    min-width: 40px;
+  }
+  :is(button, a).w-9 {
+    min-width: 44px;
+  }
+  :is(button, a):is(.h-7, .h-9) > span svg {
+    width: 18px;
+    height: 18px;
+  }
+  :is(button, a):is(.w-7, .w-9) > span svg {
+    width: 20px;
+    height: 20px;
+  }
+}

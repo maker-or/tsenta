@@ -69,7 +69,7 @@ function RefreshStatusToast({
 				type="button"
 				onClick={() => toast.dismiss(toastId)}
 				aria-label="Dismiss notification"
-				className="flex size-6 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors duration-80 hover:bg-hover hover:text-foreground active:bg-active active:text-foreground focus-visible:bg-hover focus-visible:outline-2 focus-visible:outline-[var(--focus-ring)]"
+				className="flex size-6 shrink-0 items-center max-md:-my-2 max-md:size-10 max-md:[&_svg]:size-5 justify-center rounded-full text-muted-foreground transition-colors duration-80 hover:bg-hover hover:text-foreground active:bg-active active:text-foreground focus-visible:bg-hover focus-visible:outline-2 focus-visible:outline-[var(--focus-ring)]"
 			>
 				<CloseIcon className="size-3.5" strokeWidth={1.75} />
 			</button>

@@ -14,7 +14,10 @@ import {
 // The sandbox's made-up jobs and person, read the way the app reads real ones.
 export const jobs: JobMatch[] = JOBS.map((job) =>
 	parseJob(jobPosting(job, false, Date.now())),
-).filter((job) => job !== null);
+)
+	.filter((job) => job !== null)
+	// The sandbox leaves these out, and the side panel shows them.
+	.map((job) => ({ ...job, companyType: "Startup", companySize: "51-200" }));
 
 export const longJob = (job: JobMatch): JobMatch => ({
 	...job,

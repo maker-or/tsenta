@@ -98,7 +98,7 @@ function WithBrief({
 				/>
 				<SidebarInset className="bg-surface-1">
 					<div className="flex min-h-11 items-center px-6 pt-1.5 md:hidden">
-						<SidebarTrigger className="mr-1 -ml-3 size-11 [&_svg]:size-5!" />
+						<SidebarTrigger className="mr-1 -ml-3 size-11 [&_svg]:size-6!" />
 						{card(true, "w-28")}
 					</div>
 					<div className="mx-auto grid w-full max-w-[640px] gap-12 px-6 pt-10">

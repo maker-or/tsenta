@@ -10,6 +10,7 @@ import {
 	DialogContent,
 	DialogTitle,
 } from "@/components/ui/dialog";
+import { useSidebar } from "@/components/ui/sidebar";
 import {
 	askAboutPrepare,
 	askAboutSearch,
@@ -125,11 +126,15 @@ export function BriefSheet({
 	flight,
 	from,
 	still,
-	fullScreen = false,
+	fullScreen: asked = false,
 }: Flight & {
 	day: string;
 	children: ReactNode;
 }) {
+	// A phone has no room to spare, so there it fills the screen, and the art is above
+	// the paper instead of beside it.
+	const { isMobile: phone } = useSidebar();
+	const fullScreen = asked || phone;
 	const transform = useTransform(
 		flight,
 		(at) => placeAt(at, from.current, fullScreen).transform,
@@ -165,7 +170,7 @@ export function BriefSheet({
 			)}
 		>
 			<motion.div
-				className="relative size-full overflow-hidden"
+				className="relative size-full overflow-hidden [--band:calc(env(safe-area-inset-top,0px)+6.5rem)]"
 				style={{
 					transform,
 					transformOrigin: "0 0",
@@ -176,11 +181,16 @@ export function BriefSheet({
 					backgroundRepeat: "no-repeat, repeat",
 				}}
 			>
+				{/* The day is written on the art, so the art is calmer behind it. */}
+				<div
+					aria-hidden="true"
+					className="absolute inset-x-0 top-0 h-(--band) bg-linear-to-t from-25% from-[#1541c5] to-transparent md:hidden"
+				/>
 				<DialogClose asChild>
 					<Button
 						variant="ghost"
 						size="icon-sm"
-						className="absolute top-3 left-3 rounded-full bg-[#1541c5] text-white hover:text-white"
+						className="absolute top-3 left-3 rounded-full bg-[#1541c5] text-white hover:text-white max-md:top-[calc(env(safe-area-inset-top,0px)+0.75rem)] max-md:right-3 max-md:left-auto max-md:size-11 max-md:[&_svg]:size-6!"
 						aria-label="Close"
 					>
 						<icons.x />
@@ -188,7 +198,7 @@ export function BriefSheet({
 				</DialogClose>
 				<time
 					dateTime={day}
-					className="absolute bottom-[calc(3dvh+env(safe-area-inset-bottom,0px))] left-[max(1.25vw,8px)] text-primary-foreground dark:text-foreground text-[clamp(11px,2.72vw,44px)] leading-tight tracking-tight"
+					className="absolute bottom-[calc(3dvh+env(safe-area-inset-bottom,0px))] left-[max(1.25vw,8px)] text-primary-foreground dark:text-foreground text-[clamp(11px,2.72vw,44px)] leading-tight tracking-tight max-md:top-[calc(env(safe-area-inset-top,0px)+1.25rem)] max-md:bottom-auto max-md:left-6 max-md:text-[22px]"
 				>
 					<span className="flex items-center gap-[0.2em]">
 						{date.getUTCDate()}’{month}
@@ -203,28 +213,36 @@ export function BriefSheet({
 					<span className="block text-[1.22em]">{weekday}</span>
 				</time>
 				<div
-					className="absolute -right-px -bottom-px h-[95%] w-[77%] rounded-tl-[clamp(18px,2.56vw,46px)] bg-surface-5"
-					style={{
-						maskImage:
-							"radial-gradient(circle at clamp(10px, 1.52vw, 26px) 50%, transparent calc(clamp(4px, 0.86vw, 14px) - 0.5px), black calc(clamp(4px, 0.86vw, 14px) + 0.5px))",
-						maskSize: "100% 16.666667%",
-					}}
+					className="absolute -right-px -bottom-px h-[95%] w-[77%] rounded-tl-[clamp(18px,2.56vw,46px)] bg-surface-5 max-md:top-(--band) max-md:h-auto max-md:w-auto max-md:-left-px max-md:rounded-t-[28px]"
+					style={
+						phone
+							? {
+									maskImage:
+										"radial-gradient(circle at 50% 18px, transparent 5.5px, black 6.5px)",
+									maskSize: "16.666667% 100%",
+								}
+							: {
+									maskImage:
+										"radial-gradient(circle at clamp(10px, 1.52vw, 26px) 50%, transparent calc(clamp(4px, 0.86vw, 14px) - 0.5px), black calc(clamp(4px, 0.86vw, 14px) + 0.5px))",
+									maskSize: "100% 16.666667%",
+								}
+					}
 				>
 					<DialogTitle className="sr-only">
 						Morning brief for {weekday}, {day}
 					</DialogTitle>
 					<motion.div
 						style={{ opacity: words }}
-						className="flex h-full flex-col pl-[clamp(26px,5.6vw,100px)] pr-[clamp(14px,4vw,84px)]"
+						className="flex h-full flex-col pl-[clamp(26px,5.6vw,100px)] pr-[clamp(14px,4vw,84px)] max-md:px-6 max-md:pt-9"
 					>
-						<div className="mt-[0.6vw] w-[clamp(28px,4.8vw,70px)] shrink-0 py-[2.4dvh]">
+						<div className="mt-[0.6vw] w-[clamp(28px,4.8vw,70px)] shrink-0 py-[2.4dvh] max-md:hidden">
 							{december ? (
 								<DecemberMark />
 							) : (
 								<TsentaMark className="w-full text-[#1541c5] dark:text-[#91b6ff]" />
 							)}
 						</div>
-						<div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-6 pr-2">
+						<div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-6 pr-2 max-md:-mr-6 max-md:pr-6 max-md:pb-[calc(2rem+env(safe-area-inset-bottom,0px))]">
 							{children}
 						</div>
 					</motion.div>
@@ -398,7 +416,7 @@ function Item({
 				</h3>
 				{children}
 			</div>
-			<div>{action}</div>
+			<div className="grid @lg:block">{action}</div>
 		</li>
 	);
 }
@@ -541,7 +559,7 @@ export function Digest({
 					<p className="mt-3 text-pretty leading-relaxed">{search.tip}</p>
 					{search.roles.length > 0 && <RoleCounts {...search} />}
 					<Button
-						className="mt-5"
+						className="mt-5 w-full @lg:w-auto"
 						variant="secondary"
 						onClick={() => onAsk(askAboutSearch(search))}
 					>
@@ -609,7 +627,11 @@ export function Digest({
 									<p className="mt-1 mb-4 text-pretty leading-relaxed">
 										{item.reason}
 									</p>
-									<Button asChild variant="secondary">
+									<Button
+										asChild
+										variant="secondary"
+										className="w-full @lg:w-auto"
+									>
 										<a
 											target="_blank"
 											rel="noopener noreferrer"

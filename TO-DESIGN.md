@@ -35,7 +35,7 @@ one of those in another place, and need no new design.
 | Mochi is asked for something it can't do | It says so, and where to do it |
 | We changed one of their Tsenta settings | A line above the first resume. We don't change it back |
 | A salary | LPA when the employer says CTC, otherwise the amount with its currency |
-| A status | Plain text. Only things to do are buttons |
+| A status, or a fact about a job | Plain text, never in a pill, since our buttons are pills. Only things to do are buttons, and a status never stands beside a button that already says it: people pressed "Needs you" instead of Continue |
 | An application needs them | The top lines on the home page say how many, and lead to Your applications. The chat never calls it out |
 
 ## To try

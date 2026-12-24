@@ -9,7 +9,6 @@ import { InlineForm } from "@/components/inline-form";
 import { LoadError } from "@/components/load-error";
 import { MochiScene } from "@/components/mochi-scene";
 import { errorCode, errorMessage, useSession } from "@/components/session";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -371,12 +370,15 @@ function ResumeSections({
 												{entry.heading}
 											</h6>
 											{marked && (entry.leftOut || entry.added) && (
-												<Badge
-													variant="solid"
-													color={entry.added ? "green" : "orange"}
+												<span
+													className={
+														entry.added
+															? "text-green-700 dark:text-green-300"
+															: "text-orange-700 dark:text-orange-300"
+													}
 												>
 													{entry.added ? "Added" : "Left out"}
-												</Badge>
+												</span>
 											)}
 										</div>
 									)}

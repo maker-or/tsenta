@@ -19,7 +19,6 @@ import {
 	UnsentAnswers,
 } from "@/components/question-steps";
 import { errorMessage, useSession } from "@/components/session";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
 	Card,
@@ -36,6 +35,7 @@ import type {
 } from "@/components/use-applications";
 import { type FormAnswers, isEmpty } from "@/lib/inline-form";
 import { typeClass, useSizeContext } from "@/lib/size-context";
+import { cn } from "@/lib/utils";
 import { api } from "../../convex/_generated/api";
 
 /** Something to look at in the side panel. Grayed out once it is dealt with. */
@@ -66,7 +66,18 @@ function StepCard({
 					</CardDescription>
 				</CardHeader>
 				<CardFooter>
-					{done ? <Badge color="gray">{done}</Badge> : children}
+					{done ? (
+						<span
+							className={cn(
+								typeClass("body", size),
+								"whitespace-nowrap text-muted-foreground",
+							)}
+						>
+							{done}
+						</span>
+					) : (
+						children
+					)}
 				</CardFooter>
 			</Card>
 		</CardGroup>

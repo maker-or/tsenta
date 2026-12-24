@@ -74,9 +74,8 @@ export function ApplicationStatus({
 }) {
 	const { size } = useSizeContext();
 	const { stage } = state;
-	const tint = needsPerson(stage)
-		? "text-orange-700 dark:text-orange-300"
-		: stage === "sent"
+	const tint =
+		stage === "sent"
 			? "text-green-700 dark:text-green-300"
 			: "text-muted-foreground";
 	return (
@@ -130,7 +129,8 @@ export function ApplicationAction({
 				fullWidth ? "flex-col gap-3" : "gap-2.5",
 			)}
 		>
-			{!fresh && (
+			{/* Beside Continue, "Needs you" was pressed as if it were the button. */}
+			{!fresh && !needsPerson(stage) && (
 				<ApplicationStatus
 					state={state}
 					// The button says enough when there is no room for both.

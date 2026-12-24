@@ -55,7 +55,7 @@ export function LogoMenu({
 				aria-label="Tsenta menu"
 				className="-mx-2 cursor-pointer self-start rounded-full px-2 outline-none transition-colors duration-80 hover:bg-hover focus-visible:outline-2 focus-visible:outline-[var(--focus-ring)] active:bg-active data-[popup-open]:bg-active"
 			>
-				<TsentaLogo className="h-11" />
+				<TsentaLogo className="h-11 max-md:h-12" />
 			</DropdownTrigger>
 			<DropdownContent
 				className="w-60"

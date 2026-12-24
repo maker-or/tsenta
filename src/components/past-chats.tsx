@@ -60,7 +60,7 @@ export function PastChats({
 						variant="ghost"
 						size="icon"
 						aria-label="Past chats"
-						className="max-md:size-11"
+						className="max-md:size-11 max-md:[&_svg]:size-5.5!"
 					>
 						<Clock size={20} className="size-5!" />
 					</Button>

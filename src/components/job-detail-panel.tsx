@@ -17,7 +17,6 @@ import { Briefcase } from "@/components/icons/duotone/briefcase";
 import { MapPin } from "@/components/icons/duotone/map-pin";
 import { SignalHigh } from "@/components/icons/duotone/signal-high";
 import { errorCode, useSession } from "@/components/session";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
 	Card,
@@ -281,7 +280,7 @@ export function JobDetailPanel({
 									variant="ghost"
 									aria-label="Back to job details"
 									onClick={() => select(match.id)}
-									className="-ml-3 mr-auto size-11 lg:-ml-1.5 lg:size-7"
+									className="-ml-3 mr-auto size-11 lg:-ml-1.5 lg:size-7 max-lg:[&_svg]:size-6!"
 								>
 									<BackIcon size={15} strokeWidth={1.6} />
 								</Button>
@@ -292,7 +291,7 @@ export function JobDetailPanel({
 								type="button"
 								onClick={onClose}
 								aria-label="Close job details"
-								className="-mr-3 flex size-11 items-center justify-center rounded-full text-muted-foreground outline-none transition-colors duration-80 hover:bg-hover hover:text-foreground active:bg-active active:text-foreground focus-visible:ring-1 focus-visible:ring-[color:var(--focus-ring,#6B97FF)] lg:-mr-1.5 lg:size-7"
+								className="-mr-3 flex size-11 items-center justify-center rounded-full text-muted-foreground outline-none transition-colors duration-80 hover:bg-hover hover:text-foreground active:bg-active active:text-foreground focus-visible:ring-1 focus-visible:ring-[color:var(--focus-ring,#6B97FF)] lg:-mr-1.5 lg:size-7 max-lg:[&_svg]:size-6!"
 							>
 								<CloseIcon size={15} strokeWidth={1.6} />
 							</Button>
@@ -382,18 +381,17 @@ export function JobDetailPanel({
 							) : (
 								<>
 									<div className="mt-5 flex flex-wrap items-center gap-2">
-										{[match.companyType, match.companySize].map(
-											(fact) =>
-												fact && (
-													<Badge
-														key={fact}
-														variant="solid"
-														color="gray"
-														className="text-muted-foreground"
-													>
-														{fact}
-													</Badge>
-												),
+										{(match.companyType || match.companySize) && (
+											<p
+												className={cn(
+													typeClass("body", size),
+													"text-muted-foreground",
+												)}
+											>
+												{[match.companyType, match.companySize]
+													.filter(Boolean)
+													.join(" · ")}
+											</p>
 										)}
 										{match.url && (
 											<Button

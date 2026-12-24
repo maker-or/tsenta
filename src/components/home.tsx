@@ -75,7 +75,7 @@ export function Home({
 			<div className="min-w-0 flex-1 pt-[calc(0.375rem+env(safe-area-inset-top,0px))] pr-[calc(1.5rem+env(safe-area-inset-right,0px))] pb-[calc(4rem+env(safe-area-inset-bottom,0px))] pl-[calc(1.5rem+env(safe-area-inset-left,0px))]">
 				<div className="flex min-h-11 items-center">
 					{/* On a phone the sidebar is a drawer, and this is the way in. */}
-					<SidebarTrigger className="mr-1 -ml-3 size-11 md:hidden [&_svg]:size-5!" />
+					<SidebarTrigger className="mr-1 -ml-3 size-11 md:hidden [&_svg]:size-6!" />
 					{brief && <div className="md:hidden">{brief}</div>}
 					<div className="flex-1" />
 					{/* Beside the sidebar, which has it, this would say it twice. */}
