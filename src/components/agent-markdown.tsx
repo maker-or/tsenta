@@ -12,6 +12,7 @@ import {
 	Streamdown,
 	type StreamdownProps,
 } from "streamdown/core";
+import { WrittenMail } from "@/components/mail-card";
 import { CodeBlock } from "@/components/ui/code-block";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import {
@@ -106,10 +107,14 @@ function FencedCode({ children }: { children?: ReactNode }) {
 		| ReactElement<{ className?: string; children?: ReactNode }>
 		| undefined;
 	const language = code?.props.className?.match(/language-(\S+)/)?.[1];
+	const text = Children.toArray(code?.props.children)
+		.join("")
+		.replace(/\n$/, "");
+	if (language === "email") return <WrittenMail>{text}</WrittenMail>;
 	return (
 		<CodeBlock
 			className="not-typeset"
-			code={Children.toArray(code?.props.children).join("").replace(/\n$/, "")}
+			code={text}
 			language={language}
 			hideHeader={!language}
 		/>

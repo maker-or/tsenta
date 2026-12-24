@@ -35,6 +35,7 @@ import type { JobMatch } from "@/components/dashboard-data";
 import { useFirstName } from "@/components/first-name";
 import { FormSummary } from "@/components/inline-form";
 import { JobDetailPanel } from "@/components/job-detail-panel";
+import { withoutMailMarks } from "@/components/mail-card";
 import { MessageActions } from "@/components/message-actions";
 import { MochiAgentContext, MochiPicture } from "@/components/mochi-picture";
 import { MochiScene } from "@/components/mochi-scene";
@@ -416,7 +417,7 @@ function Reply({
 							!goesOn &&
 							index === sections.length - 1 && (
 								<MessageActions
-									text={textOf(message)}
+									text={withoutMailMarks(textOf(message))}
 									onAskAgain={onAskAgain}
 								/>
 							)

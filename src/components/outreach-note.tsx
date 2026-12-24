@@ -1,7 +1,15 @@
 import { useState } from "react";
+import { MailCard } from "@/components/mail-card";
 import { MessageActions } from "@/components/message-actions";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardFooter } from "@/components/ui/card";
+import {
+	Card,
+	CardContent,
+	CardDescription,
+	CardFooter,
+	CardHeader,
+	CardTitle,
+} from "@/components/ui/card";
 import { fontWeights } from "@/lib/font-weight";
 import { useIcons } from "@/lib/icon-context";
 import { LinkedInIcon } from "@/lib/icons-keyline";
@@ -20,72 +28,90 @@ export type OutreachNote = {
 	connectionReason?: string | null;
 };
 
+const HINT = "basis-full text-[14px] text-muted-foreground";
+
 /** A note Mochi wrote. The person sends it: neither we nor Tsenta can. */
 export function OutreachCard({ note }: { note: OutreachNote }) {
+	return note.channel === "email" ? (
+		<Email note={note} />
+	) : (
+		<LinkedInNote note={note} />
+	);
+}
+
+function Email({ note: { to, subject, message } }: { note: OutreachNote }) {
 	const icons = useIcons();
-	const [pasteIt, setPasteIt] = useState(false);
-	const isEmail = note.channel === "email";
-	const role = [note.title, note.companyName].filter(Boolean).join(", ");
-	const mail =
-		isEmail && note.to
-			? `mailto:${encodeURIComponent(note.to)}?subject=${encodeURIComponent(note.subject ?? "")}&body=${encodeURIComponent(note.message)}`
-			: null;
 	return (
-		<Card className="w-full">
-			<CardContent className="flex flex-col gap-4">
-				<div className="text-[14px] leading-5">
-					<p style={{ fontVariationSettings: fontWeights.semibold }}>
-						{note.fullName}
-					</p>
-					{role && <p className="text-muted-foreground">{role}</p>}
-					{note.connectionReason && (
-						<p className="text-muted-foreground">{note.connectionReason}</p>
-					)}
+		<MailCard to={to} subject={subject ?? ""} text={message}>
+			{to && (
+				<Button asChild leadingIcon={icons.mail}>
+					<a
+						href={`mailto:${encodeURIComponent(to)}?subject=${encodeURIComponent(subject ?? "")}&body=${encodeURIComponent(message)}`}
+					>
+						Open in email
+					</a>
+				</Button>
+			)}
+			<p className={HINT}>Nothing is sent until you send it.</p>
+		</MailCard>
+	);
+}
+
+/** A message to someone, not a mail: who they are, then the note in a bubble. */
+function LinkedInNote({
+	note: { fullName, title, companyName, message, linkedinUrl },
+}: {
+	note: OutreachNote;
+}) {
+	const [pasteIt, setPasteIt] = useState(false);
+	const names = fullName.trim().split(/\s+/);
+	const initials = [names[0], names.length > 1 ? names.at(-1) : ""]
+		.map((name) => name?.[0] ?? "")
+		.join("");
+	const role = [title, companyName].filter(Boolean).join(", ");
+	return (
+		<Card className="w-full rounded-2xl border border-border">
+			<CardHeader className="flex items-center gap-3">
+				<span
+					aria-hidden="true"
+					className="grid size-10 shrink-0 place-items-center rounded-full bg-surface-3 text-[14px] text-muted-foreground ring-1 ring-border"
+					style={{ fontVariationSettings: fontWeights.semibold }}
+				>
+					{initials}
+				</span>
+				<div className="min-w-0 flex-1">
+					<CardTitle>{fullName}</CardTitle>
+					{role && <CardDescription>{role}</CardDescription>}
 				</div>
-				<div className="text-[16px] leading-6">
-					{note.subject && (
-						<p
-							className="mb-2"
-							style={{ fontVariationSettings: fontWeights.semibold }}
-						>
-							{note.subject}
-						</p>
-					)}
-					<p className="whitespace-pre-line text-pretty">{note.message}</p>
+				<div className="shrink-0">
+					<MessageActions text={message} />
 				</div>
+			</CardHeader>
+			<CardContent>
+				<p className="w-fit whitespace-pre-line text-pretty rounded-2xl rounded-tl-md bg-hover px-4 py-3 text-[15px] leading-6">
+					{message}
+				</p>
 			</CardContent>
 			<CardFooter className="flex flex-wrap items-center gap-2">
-				{mail && (
-					<Button asChild leadingIcon={icons.mail}>
-						<a href={mail}>Open in email</a>
-					</Button>
-				)}
-				{!isEmail && note.linkedinUrl && (
+				{linkedinUrl && (
 					<Button
 						leadingIcon={LinkedInIcon}
 						onClick={() => {
 							// LinkedIn can't be handed the words, so they are copied first.
-							navigator.clipboard.writeText(note.message).then(
+							navigator.clipboard.writeText(message).then(
 								() => setPasteIt(true),
 								() => {},
 							);
-							window.open(
-								note.linkedinUrl ?? "",
-								"_blank",
-								"noopener,noreferrer",
-							);
+							window.open(linkedinUrl, "_blank", "noopener,noreferrer");
 						}}
 					>
 						Open in LinkedIn
 					</Button>
 				)}
-				<MessageActions text={note.message} />
-				<output className="basis-full text-[14px] text-muted-foreground">
+				<output className={HINT}>
 					{pasteIt
 						? "Copied. Paste it when you connect."
-						: isEmail
-							? "Nothing is sent until you send it."
-							: "We copy the note. You paste it and send it."}
+						: "We copy the note. You paste it and send it."}
 				</output>
 			</CardFooter>
 		</Card>

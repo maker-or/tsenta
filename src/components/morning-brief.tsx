@@ -82,7 +82,18 @@ type Flight = {
 	still: boolean;
 	/** Only for the components page. In the app it leaves some of the page in sight. */
 	fullScreen?: boolean;
+	/** On a phone it slides up and down instead. Null when it is just there. */
+	slide?: "in" | "out" | null;
 };
+
+// Moving only `transform`, as one value, lets the browser do it without redrawing or
+// waiting for the page. In seconds, and no longer out than `MOTION.close` in the card.
+const SLIDE = {
+	up: { transform: "translateY(0%)" },
+	down: { transform: "translateY(100%)" },
+	in: { duration: 0.4, ease: [0.32, 0.72, 0, 1] },
+	out: { duration: 0.26, ease: [0.32, 0.72, 0, 1] },
+} as const;
 
 const CORNER = 24;
 const mix = (a: number, b: number, at: number) => a + (b - a) * at;
@@ -127,6 +138,7 @@ export function BriefSheet({
 	from,
 	still,
 	fullScreen: asked = false,
+	slide = null,
 }: Flight & {
 	day: string;
 	children: ReactNode;
@@ -170,11 +182,14 @@ export function BriefSheet({
 			)}
 		>
 			<motion.div
+				{...(phone && {
+					initial: slide === "in" ? SLIDE.down : false,
+					animate: slide === "out" ? SLIDE.down : SLIDE.up,
+					transition: slide === "out" ? SLIDE.out : SLIDE.in,
+				})}
 				className="relative size-full overflow-hidden [--band:calc(env(safe-area-inset-top,0px)+6.5rem)]"
 				style={{
-					transform,
-					transformOrigin: "0 0",
-					clipPath,
+					...(!phone && { transform, transformOrigin: "0 0", clipPath }),
 					backgroundColor: "#1541c5",
 					backgroundImage: `linear-gradient(to top, #1541c5 0%, #1541c5 max(9dvh, 10.5vw), rgb(21 65 197 / 65%) max(17dvh, 17vw)), url(${scribbles})`,
 					backgroundSize: `100% 100%, ${fullScreen ? "clamp(30dvh, 36vw, 800px)" : "clamp(30dvh, 29vw, 640px)"} auto`,
@@ -212,28 +227,31 @@ export function BriefSheet({
 					</span>
 					<span className="block text-[1.22em]">{weekday}</span>
 				</time>
-				<div
-					className="absolute -right-px -bottom-px h-[95%] w-[77%] rounded-tl-[clamp(18px,2.56vw,46px)] bg-surface-5 max-md:top-(--band) max-md:h-auto max-md:w-auto max-md:-left-px max-md:rounded-t-[28px]"
-					style={
-						phone
-							? {
-									maskImage:
-										"radial-gradient(circle at 50% 18px, transparent 5.5px, black 6.5px)",
-									maskSize: "16.666667% 100%",
-								}
-							: {
-									maskImage:
-										"radial-gradient(circle at clamp(10px, 1.52vw, 26px) 50%, transparent calc(clamp(4px, 0.86vw, 14px) - 0.5px), black calc(clamp(4px, 0.86vw, 14px) + 0.5px))",
-									maskSize: "100% 16.666667%",
-								}
-					}
-				>
+				<div className="absolute -right-px -bottom-px h-[95%] w-[77%] max-md:top-(--band) max-md:h-auto max-md:w-auto max-md:-left-px">
+					{/* The holes are cut in the paper alone, so the text can scroll without redoing them. */}
+					<div
+						aria-hidden="true"
+						className="absolute inset-0 rounded-tl-[clamp(18px,2.56vw,46px)] bg-surface-5 max-md:rounded-t-[28px]"
+						style={
+							phone
+								? {
+										maskImage:
+											"radial-gradient(circle at 50% 18px, transparent 5.5px, black 6.5px)",
+										maskSize: "16.666667% 100%",
+									}
+								: {
+										maskImage:
+											"radial-gradient(circle at clamp(10px, 1.52vw, 26px) 50%, transparent calc(clamp(4px, 0.86vw, 14px) - 0.5px), black calc(clamp(4px, 0.86vw, 14px) + 0.5px))",
+										maskSize: "100% 16.666667%",
+									}
+						}
+					/>
 					<DialogTitle className="sr-only">
 						Morning brief for {weekday}, {day}
 					</DialogTitle>
 					<motion.div
 						style={{ opacity: words }}
-						className="flex h-full flex-col pl-[clamp(26px,5.6vw,100px)] pr-[clamp(14px,4vw,84px)] max-md:px-6 max-md:pt-9"
+						className="relative flex h-full flex-col pl-[clamp(26px,5.6vw,100px)] pr-[clamp(14px,4vw,84px)] max-md:px-6 max-md:pt-9"
 					>
 						<div className="mt-[0.6vw] w-[clamp(28px,4.8vw,70px)] shrink-0 py-[2.4dvh] max-md:hidden">
 							{december ? (

@@ -101,6 +101,14 @@ const PRACTICE: Turn[] = [
 			},
 		],
 	},
+	{ person: "Write a thank-you mail to Theo for after the interview." },
+	{
+		mochi: [
+			{
+				say: "Here it is. Change the second line if you end up talking about something else.\n\n```email\nTo: theo.marsh@example.com\nSubject: Thank you for today\n\nHi Theo,\n\nThank you for your time today. I liked talking through the booking redesign, and why we dropped live updates to make the calendar load fast.\n\nI’d love to do that kind of work with your team. If anything else would help, just ask.\n\nBest,\nSam\n```",
+			},
+		],
+	},
 ];
 
 const INTERVIEW = {
@@ -116,9 +124,13 @@ const INTERVIEW = {
 		"Feedback",
 		"You answered. Mochi says what was good and what to add, then asks the next one.",
 	],
+	mail: [
+		"Mail",
+		"You asked for a mail. It is laid out like an email: To, Subject, then the message, to copy. Every mail Mochi writes looks like this.",
+	],
 } satisfies Record<string, Named>;
 /** How much of the conversation there is in each. */
-const PRACTISED = { thinking: 1, first: 2, feedback: 4 };
+const PRACTISED = { thinking: 1, first: 2, feedback: 4, mail: 6 };
 
 export const interviewChat = defineEntry<{ state: keyof typeof INTERVIEW }>({
 	id: "interview-chat",

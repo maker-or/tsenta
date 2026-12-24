@@ -7,6 +7,7 @@ import {
 import { useEffect, useRef, useState } from "react";
 import { BriefCover, BriefSheet, Digest } from "@/components/morning-brief";
 import { Dialog, DialogTrigger } from "@/components/ui/dialog";
+import { useSidebar } from "@/components/ui/sidebar";
 import type { BriefAsk } from "@/lib/brief-ask";
 import { spring } from "@/lib/springs";
 import { cn } from "@/lib/utils";
@@ -54,6 +55,10 @@ export function BriefCard({
 	className?: string;
 }) {
 	const still = useReducedMotion() ?? false;
+	// Growing out of the small one redraws the whole screen on every frame, which a phone
+	// can't keep up with. There it slides up in one piece, and the small one stays put.
+	const slides = useSidebar().isMobile && !still;
+	const [slide, setSlide] = useState<"in" | "out" | null>(null);
 	const slot = useRef<HTMLSpanElement>(null);
 	const from = useRef<DOMRect | null>(null);
 	const timer = useRef<number>(undefined);
@@ -72,8 +77,11 @@ export function BriefCard({
 
 	function show() {
 		if (away) return;
+		window.clearTimeout(timer.current);
 		setOpen(true);
-		if (!measure()) {
+		setSlide(slides ? "in" : null);
+		if (slides) from.current = null;
+		if (slides || !measure()) {
 			flight.jump(1);
 			return;
 		}
@@ -92,6 +100,15 @@ export function BriefCard({
 
 	function hide() {
 		window.clearTimeout(timer.current);
+		if (slides) {
+			setSlide("out");
+			setAway(false);
+			timer.current = window.setTimeout(
+				() => setOpen(false),
+				MOTION.clear * 1000,
+			);
+			return;
+		}
 		// Its place can have moved, or be gone, since it was opened.
 		if (!measure()) {
 			setOpen(false);
@@ -140,6 +157,7 @@ export function BriefCard({
 				flight={flight}
 				from={from}
 				still={still}
+				slide={slide}
 				fullScreen={fullScreen}
 			>
 				<Digest

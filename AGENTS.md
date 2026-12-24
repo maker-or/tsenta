@@ -365,7 +365,9 @@ in `node_modules/eve/docs/` before changing it.
 - `convex/agent.ts` — what those tools call. It needs `AGENT_SECRET`, so Tsenta
   tokens never leave Convex. Nothing here applies or sends: `offer_application` only
   shows a job with its Apply button, and `save_note` shows a note with buttons to copy
-  or open it (`outreach-note.tsx`). The person's press does the rest.
+  or open it (`outreach-note.tsx`). Any other mail Mochi writes comes in
+  a code block marked `email`; mails are
+  drawn by `mail-card.tsx`, to read and copy only. A LinkedIn note looks like a message instead. The person's press does the rest.
 - A button in the morning brief sends its words and a hidden second part naming the
   item (`src/lib/brief-ask.ts`). `agent-shared/channel.ts` looks that item up in the
   person's own brief (`briefContext`) and tells Mochi what to do, so Mochi starts at once.
