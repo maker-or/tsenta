@@ -9,7 +9,7 @@ import { AddResume } from "@/components/add-on-tsenta";
 import { useAskAgent } from "@/components/agent-prompt";
 import { ApplicationAction } from "@/components/application-timeline";
 import { useDashboard, useJobs } from "@/components/dashboard-data";
-import { jobSubtitle, MatchLogo } from "@/components/job-detail-panel";
+import { JobSubtitle, MatchLogo } from "@/components/job-detail-panel";
 import { MochiScene } from "@/components/mochi-scene";
 import { Button } from "@/components/ui/button";
 import {
@@ -232,9 +232,9 @@ export function TopMatches({ applications }: { applications: Applications }) {
 										{match.title}
 									</CardTitle>
 									<CardDescription
-										className={cn(typeClass("body", size), "truncate")}
+										className={cn(typeClass("body", size), "md:truncate")}
 									>
-										{jobSubtitle(match)}
+										<JobSubtitle job={match} />
 									</CardDescription>
 								</CardHeader>
 								<CardFooter className="pr-2.5 @max-[400px]:col-start-2 @max-[400px]:ml-0">

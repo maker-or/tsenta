@@ -5,7 +5,7 @@ import { ApplicationAction } from "@/components/application-timeline";
 import type { Waiting } from "@/components/cant-reach-tsenta";
 import { ChatRow, ChatText, OWN_HOVER } from "@/components/chat-row";
 import type { JobMatch } from "@/components/dashboard-data";
-import { jobSubtitle, MatchLogo } from "@/components/job-detail-panel";
+import { JobSubtitle, MatchLogo } from "@/components/job-detail-panel";
 import { LoadError } from "@/components/load-error";
 import { Button } from "@/components/ui/button";
 import {
@@ -354,9 +354,9 @@ export function ApplyCards({
 								{job.title}
 							</CardTitle>
 							<CardDescription
-								className={cn(typeClass("body", size), "truncate")}
+								className={cn(typeClass("body", size), "md:truncate")}
 							>
-								{jobSubtitle(job)}
+								<JobSubtitle job={job} />
 							</CardDescription>
 						</CardHeader>
 						<CardFooter>

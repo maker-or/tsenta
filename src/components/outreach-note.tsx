@@ -1,6 +1,8 @@
-import { useState } from "react";
+import { usePostHog } from "@posthog/react";
+import { useContext, useState } from "react";
 import { MailCard } from "@/components/mail-card";
 import { MessageActions } from "@/components/message-actions";
+import { SessionContext } from "@/components/session";
 import { Button } from "@/components/ui/button";
 import {
 	Card,
@@ -41,12 +43,22 @@ export function OutreachCard({ note }: { note: OutreachNote }) {
 
 function Email({ note: { to, subject, message } }: { note: OutreachNote }) {
 	const icons = useIcons();
+	const posthog = usePostHog();
+	// The components page has no token.
+	const token = useContext(SessionContext)?.token;
 	return (
 		<MailCard to={to} subject={subject ?? ""} text={message}>
 			{to && (
 				<Button asChild leadingIcon={icons.mail}>
 					<a
 						href={`mailto:${encodeURIComponent(to)}?subject=${encodeURIComponent(subject ?? "")}&body=${encodeURIComponent(message)}`}
+						onClick={() => {
+							if (token) {
+								posthog.capture("outreach_note_opened", {
+									channel: "email",
+								});
+							}
+						}}
 					>
 						Open in email
 					</a>
@@ -64,6 +76,8 @@ function LinkedInNote({
 	note: OutreachNote;
 }) {
 	const [pasteIt, setPasteIt] = useState(false);
+	const posthog = usePostHog();
+	const token = useContext(SessionContext)?.token;
 	const names = fullName.trim().split(/\s+/);
 	const initials = [names[0], names.length > 1 ? names.at(-1) : ""]
 		.map((name) => name?.[0] ?? "")
@@ -102,6 +116,11 @@ function LinkedInNote({
 								() => setPasteIt(true),
 								() => {},
 							);
+							if (token) {
+								posthog.capture("outreach_note_opened", {
+									channel: "linkedin",
+								});
+							}
 							window.open(linkedinUrl, "_blank", "noopener,noreferrer");
 						}}
 					>

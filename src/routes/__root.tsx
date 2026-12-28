@@ -1,6 +1,8 @@
+import { PostHogProvider } from "@posthog/react";
 import { createRootRoute, HeadContent, Scripts } from "@tanstack/react-router";
 import type { CSSProperties, ReactNode } from "react";
 import { Providers } from "../components/providers";
+import { HIDDEN_PARTS, maskAttribute, maskText } from "../lib/watch-use";
 import appCss from "../styles.css?url";
 
 // The only font is Allo (the allo-font package, imported in styles.css):
@@ -45,7 +47,23 @@ export const Route = createRootRoute({
 	shellComponent: RootDocument,
 });
 
+const posthogToken = (
+	import.meta.env.VITE_PUBLIC_POSTHOG_PROJECT_TOKEN as string | undefined
+)?.trim();
+const posthogHost = import.meta.env.VITE_PUBLIC_POSTHOG_HOST as
+	| string
+	| undefined;
+
+if (typeof window !== "undefined" && !posthogToken && import.meta.env.DEV) {
+	console.error(
+		new Error(
+			"VITE_PUBLIC_POSTHOG_PROJECT_TOKEN variable required by PostHog is missing or un-configured, this causes events to be silently missed. This error stops appearing once VITE_PUBLIC_POSTHOG_PROJECT_TOKEN is configured",
+		),
+	);
+}
+
 function RootDocument({ children }: { children: ReactNode }) {
+	const app = <Providers>{children}</Providers>;
 	return (
 		<html
 			lang="en"
@@ -58,7 +76,43 @@ function RootDocument({ children }: { children: ReactNode }) {
 				<HeadContent />
 			</head>
 			<body>
-				<Providers>{children}</Providers>
+				{posthogToken ? (
+					<PostHogProvider
+						apiKey={posthogToken}
+						options={{
+							api_host: posthogHost,
+							defaults: "2026-08-30",
+							// Resumes, mail and answers are on screen, and an email link holds the
+							// whole message, so PostHog never reads the page itself: presses come from
+							// watchUse, and a recording shows only our own words (lib/watch-use.ts).
+							autocapture: false,
+							rageclick: false,
+							capture_dead_clicks: false,
+							capture_heatmaps: false,
+							session_recording: {
+								maskAllInputs: true,
+								maskTextSelector: "*",
+								maskTextFn: maskText,
+								maskAttributeFn: maskAttribute,
+								blockSelector: HIDDEN_PARTS,
+								captureJsonLd: false,
+								recordHeaders: false,
+								recordBody: false,
+							},
+							enable_recording_console_log: false,
+							capture_exceptions: true,
+							// PostHog Logs: lines written with posthog.logger.
+							logs: { serviceName: "tsenta-web" },
+							// Ties server events to the browser's person and session.
+							tracing_headers:
+								typeof window !== "undefined" ? [window.location.hostname] : [],
+						}}
+					>
+						{app}
+					</PostHogProvider>
+				) : (
+					app
+				)}
 				<Scripts />
 			</body>
 		</html>

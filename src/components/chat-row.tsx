@@ -1,4 +1,11 @@
-import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
+import {
+	type ReactNode,
+	type PointerEvent as ReactPointerEvent,
+	useEffect,
+	useLayoutEffect,
+	useRef,
+	useState,
+} from "react";
 import { MochiWaiting, type Waiting } from "@/components/cant-reach-tsenta";
 import {
 	MochiStage,
@@ -8,6 +15,7 @@ import {
 import { PersonFace } from "@/components/person-face";
 import { Button } from "@/components/ui/button";
 import { ChatMessage } from "@/components/ui/chat-message";
+import { useTouchPrimary } from "@/hooks/use-touch-primary";
 import { cn } from "@/lib/utils";
 
 const PICTURE = "size-11 shrink-0 md:size-13";
@@ -157,6 +165,45 @@ function BubbleDots() {
 	);
 }
 
+/** Shorter than the phone's own, which ends the press once it selects a word. */
+const LONG_PRESS_MS = 400;
+/** A finger that moves further than this is scrolling. */
+const PRESS_SLOP = 10;
+
+/** Shows the buttons `ref` is on after a long press, until a tap anywhere else. */
+function useLongPress(enabled: boolean) {
+	const ref = useRef<HTMLSpanElement>(null);
+	const press = useRef({ timer: 0, x: 0, y: 0 });
+	const [shown, setShown] = useState(false);
+	const cancel = () => window.clearTimeout(press.current.timer);
+	useEffect(() => () => window.clearTimeout(press.current.timer), []);
+	useEffect(() => {
+		if (!shown) return;
+		const hide = (event: PointerEvent) => {
+			if (!ref.current?.contains(event.target as Node)) setShown(false);
+		};
+		document.addEventListener("pointerdown", hide, true);
+		return () => document.removeEventListener("pointerdown", hide, true);
+	}, [shown]);
+	return {
+		ref,
+		shown,
+		...(enabled && {
+			onPointerDown: ({ clientX: x, clientY: y }: ReactPointerEvent) => {
+				cancel();
+				const timer = window.setTimeout(() => setShown(true), LONG_PRESS_MS);
+				press.current = { timer, x, y };
+			},
+			onPointerMove: ({ clientX, clientY }: ReactPointerEvent) => {
+				const { x, y } = press.current;
+				if (Math.hypot(clientX - x, clientY - y) > PRESS_SLOP) cancel();
+			},
+			onPointerUp: cancel,
+			onPointerCancel: cancel,
+		}),
+	};
+}
+
 /**
  * The words in a row. Mochi's are plain text. The person's are in a thought
  * bubble, and clipped so a long message doesn't push the reply away.
@@ -167,18 +214,31 @@ export function ChatText({
 	children,
 }: {
 	from: "mochi" | "person";
-	/** Buttons under the words. They show on hover, and always on touch. */
+	/** Buttons under the words. They show on hover, and on touch after a long press. */
 	actions?: ReactNode;
 	children: ReactNode;
 }) {
 	const person = from === "person";
+	const isTouch = useTouchPrimary();
+	const { ref, shown, ...press } = useLongPress(isTouch && Boolean(actions));
 	return (
 		<ChatMessage
+			{...press}
 			from={person ? "user" : "assistant"}
 			actions={
 				actions && (
 					// Lines the icons, not their buttons, up with the text.
-					<span className={cn("flex", person ? "mr-1" : "-ml-[11px]")}>
+					<span
+						ref={ref}
+						className={cn(
+							"flex",
+							person ? "mr-1" : "-ml-[11px]",
+							isTouch && "transition-opacity duration-150",
+							isTouch &&
+								!shown &&
+								"pointer-events-none opacity-0 focus-within:pointer-events-auto focus-within:opacity-100",
+						)}
+					>
 						{actions}
 					</span>
 				)

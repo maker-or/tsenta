@@ -1,5 +1,6 @@
+import { usePostHog } from "@posthog/react";
 import { motion, useReducedMotion } from "motion/react";
-import type { CSSProperties } from "react";
+import { type CSSProperties, useContext } from "react";
 import {
 	DetailsReview,
 	FailureNote,
@@ -8,6 +9,7 @@ import {
 	StopApplying,
 } from "@/components/application-review";
 import type { JobMatch } from "@/components/dashboard-data";
+import { SessionContext } from "@/components/session";
 import { TsentaMark } from "@/components/tsenta-logo";
 import { Button } from "@/components/ui/button";
 import { ThinkingStep } from "@/components/ui/thinking-steps";
@@ -110,6 +112,9 @@ export function ApplicationAction({
 	short?: boolean;
 }) {
 	const { stage, problem } = state;
+	const posthog = usePostHog();
+	// The components page has no token.
+	const token = useContext(SessionContext)?.token;
 	const fresh = canApply(stage);
 	const action = fresh
 		? "Apply"
@@ -143,7 +148,14 @@ export function ApplicationAction({
 					size={fullWidth ? "default" : "compact"}
 					onClick={
 						action === "Upgrade"
-							? () => openTsenta("pricing")
+							? () => {
+									if (token) {
+										posthog.capture("upgrade_clicked", {
+											source: "job_action",
+										});
+									}
+									openTsenta("pricing");
+								}
 							: action === "View application"
 								? onView
 								: onPress

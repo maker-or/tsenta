@@ -26,6 +26,7 @@ import type * as lib_errors from "../lib/errors.js";
 import type * as lib_jobs from "../lib/jobs.js";
 import type * as lib_mail from "../lib/mail.js";
 import type * as lib_parse from "../lib/parse.js";
+import type * as lib_posthogAi from "../lib/posthogAi.js";
 import type * as lib_profileQuestions from "../lib/profileQuestions.js";
 import type * as lib_reading from "../lib/reading.js";
 import type * as lib_resume from "../lib/resume.js";
@@ -64,6 +65,7 @@ declare const fullApi: ApiFromModules<{
   "lib/jobs": typeof lib_jobs;
   "lib/mail": typeof lib_mail;
   "lib/parse": typeof lib_parse;
+  "lib/posthogAi": typeof lib_posthogAi;
   "lib/profileQuestions": typeof lib_profileQuestions;
   "lib/reading": typeof lib_reading;
   "lib/resume": typeof lib_resume;

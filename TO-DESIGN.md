@@ -22,7 +22,7 @@ one of those in another place, and need no new design.
 | Out of coins | Pirate Mochi with an empty chest, Upgrade |
 | They stopped a reply | Mochi with a stop sign, Ask again |
 | They put a job off or skipped it | Mochi says so, Continue applying |
-| It can only be done on Tsenta | Three steps, Open Tsenta, I've added it |
+| It can only be done on Tsenta, like adding a file an employer asks for | Three steps, Open Tsenta, I've added it |
 | Signed out, or the Tsenta connection ended | The sign-in screen, then back to the same page |
 | Our own server can't be reached | Gray Mochi with the broken line, "Can't connect right now" |
 | A wrong address | Gray Mochi with the magnifying glass, Go to dashboard |

@@ -1,4 +1,5 @@
-import { useEffect } from "react";
+import { usePostHog } from "@posthog/react";
+import { useContext, useEffect } from "react";
 import { AccountLine } from "@/components/account-line";
 import type { HomeTab } from "@/components/app-sidebar";
 import { CoinBadge } from "@/components/coin-badge";
@@ -9,6 +10,7 @@ import { JobSearchComposer } from "@/components/job-search-composer";
 import { MochiScene } from "@/components/mochi-scene";
 import { MonthlySummary } from "@/components/monthly-summary";
 import { ProfileTab } from "@/components/profile-tab";
+import { SessionContext } from "@/components/session";
 import { TopMatches } from "@/components/top-matches";
 import { SidebarTrigger } from "@/components/ui/sidebar";
 import {
@@ -33,6 +35,9 @@ export function Home({
 	onTab: (tab: HomeTab | null) => void;
 	onAsk: (prompt: string) => void;
 }) {
+	const posthog = usePostHog();
+	// The components page has no token: its made-up actions aren't counted.
+	const token = useContext(SessionContext)?.token;
 	const applications = useApplications();
 	const jobs = useJobs();
 	const { balance, jobs: jobsPart, reload } = useDashboard();
@@ -90,7 +95,12 @@ export function Home({
 						/>
 					</div>
 					<div data-tour="composer">
-						<JobSearchComposer onSubmit={onAsk} />
+						<JobSearchComposer
+							onSubmit={(prompt) => {
+								if (token) posthog.capture("job_search_submitted");
+								onAsk(prompt);
+							}}
+						/>
 					</div>
 					{tsentaIsDown ? (
 						<div className="flex justify-center py-6">

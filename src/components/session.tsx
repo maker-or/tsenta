@@ -1,3 +1,4 @@
+import { usePostHog } from "@posthog/react";
 import {
 	ConvexProvider,
 	ConvexReactClient,
@@ -18,6 +19,7 @@ import { MochiScene } from "@/components/mochi-scene";
 import { SignIn } from "@/components/sign-in";
 import { CandyMark } from "@/components/tsenta-logo";
 import { forgetKept, keepFor } from "@/lib/kept";
+import { watchUse } from "@/lib/watch-use";
 import { api } from "../../convex/_generated/api";
 
 const convexUrl = import.meta.env.VITE_CONVEX_URL as string | undefined;
@@ -131,6 +133,7 @@ function SessionGate({ children }: { children: ReactNode }) {
 	const endSession = useMutation(api.auth.signOut);
 	const changeMode = useMutation(api.auth.setMode);
 	const seeTour = useMutation(api.auth.markTourSeen);
+	const posthog = usePostHog();
 
 	const setToken = useCallback((next: string | null) => {
 		writeToken(next);
@@ -149,13 +152,30 @@ function SessionGate({ children }: { children: ReactNode }) {
 	// connection. Heard at once, on any page, and signing in returns to that page.
 	useEffect(() => {
 		if (token && user === null) {
+			posthog.reset();
 			setEnded(true);
 			setToken(null);
 		}
-	}, [token, user, setToken]);
+	}, [token, user, setToken, posthog]);
 
+	const userId = user?.id;
 	const email = user?.email;
+
+	useEffect(
+		() => watchUse((event, about) => posthog.capture(event, about)),
+		[posthog],
+	);
+
 	const mode = user?.mode;
+
+	// Covers both a fresh sign-in and a return visit with a kept session. Only our own
+	// id, never their email. Every event says which data it is about.
+	useEffect(() => {
+		if (!userId || !mode) return;
+		posthog.identify(userId);
+		posthog.register({ mode });
+	}, [userId, mode, posthog]);
+
 	const tourSeen = user?.tourSeen ?? true;
 	const session = useMemo<Session | null>(
 		() =>
@@ -170,11 +190,24 @@ function SessionGate({ children }: { children: ReactNode }) {
 						signOut: () => {
 							setEnded(false);
 							void endSession({ sessionToken: token }).catch(() => {});
+							// Before the reset, so it belongs to them.
+							posthog.capture("signed_out");
+							posthog.reset();
 							setToken(null);
 						},
 					}
 				: null,
-		[token, email, mode, tourSeen, endSession, changeMode, seeTour, setToken],
+		[
+			token,
+			email,
+			mode,
+			tourSeen,
+			endSession,
+			changeMode,
+			seeTour,
+			setToken,
+			posthog,
+		],
 	);
 
 	if (token === null) {

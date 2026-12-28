@@ -45,10 +45,14 @@ export const pressing = (...buttons: string[]) => ({
 		changed: PRESSES.changed,
 	},
 });
-export const FORMS: Record<"questions" | "ready", Named> = {
+export const FORMS: Record<"questions" | "file" | "ready", Named> = {
 	questions: [
 		"Has questions",
 		"The employer asks things Tsenta couldn’t answer, so you do.",
+	],
+	file: [
+		"Needs a file",
+		"The employer wants a file. This app can’t upload one, so you add it on Tsenta.",
 	],
 	ready: [
 		"Ready to send",
@@ -84,6 +88,17 @@ function formFor(kind: keyof typeof FORMS) {
 		{ ...PERSONAL_INFORMATION, phone: "+1 415 555 0134" },
 		{ isAuthorizedToWork: true, needsSponsorship: false },
 	);
+	if (kind === "file") {
+		fields.push({
+			fieldId: "references",
+			label:
+				"Please upload a file containing 2–3 professional or academic references, if available:",
+			kind: "file",
+			value: null,
+			required: true,
+			editable: true,
+		});
+	}
 	const { editable, fixed, blocked } = readForm({
 		fields,
 		editableFieldIds: fields

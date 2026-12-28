@@ -91,6 +91,7 @@ export const currentUser = query({
 		const user = session && (await ctx.db.get("users", session.userId));
 		return user
 			? {
+					id: user._id,
 					email: user.email,
 					mode: await modeOf(ctx, user._id),
 					tourSeen: user.tourSeenAt !== undefined,

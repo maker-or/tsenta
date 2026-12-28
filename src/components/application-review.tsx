@@ -1,3 +1,4 @@
+import { usePostHog } from "@posthog/react";
 import { useAction } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { type ReactNode, useCallback, useEffect, useId, useState } from "react";
@@ -133,6 +134,7 @@ type Decision = "yes" | "skip" | "redo" | "original";
 /** Runs one of the review buttons, and shows only that one as busy. */
 export function useDecision(applications: Applications, reload: () => void) {
 	const { token } = useSession();
+	const posthog = usePostHog();
 	const stop = useAction(api.applications.stop);
 	const [doing, setDoing] = useState<Decision | null>(null);
 	const [problem, setProblem] = useState<string | null>(null);
@@ -174,7 +176,15 @@ export function useDecision(applications: Applications, reload: () => void) {
 		) : null,
 		decide,
 		skip: (applicationId: string) =>
-			decide("skip", () => stop({ sessionToken: token, applicationId })),
+			decide("skip", async () => {
+				await stop({ sessionToken: token, applicationId });
+				// The components page has no token.
+				if (token) {
+					posthog.capture("application_skipped", {
+						application_id: applicationId,
+					});
+				}
+			}),
 	};
 }
 
@@ -500,6 +510,7 @@ export function ResumeReview({
 	applications: Applications;
 }) {
 	const { token } = useSession();
+	const posthog = usePostHog();
 	const id = useId();
 	const [tab, setTab] = useState(0);
 	const { data, error, unreachable, reload } = useReview(
@@ -575,14 +586,30 @@ export function ResumeReview({
 						doing={doing === "redo" || doing === "original" ? doing : null}
 						onBack={() => setChanging(false)}
 						onRedo={(instructions) =>
-							decide("redo", () =>
-								redo({ sessionToken: token, applicationId, instructions }),
-							)
+							decide("redo", async () => {
+								await redo({
+									sessionToken: token,
+									applicationId,
+									instructions,
+								});
+								if (token) {
+									posthog.capture("resume_change_requested", {
+										application_id: applicationId,
+										choice: "redo",
+									});
+								}
+							})
 						}
 						onOriginal={() =>
-							decide("original", () =>
-								sendOwn({ sessionToken: token, applicationId }),
-							)
+							decide("original", async () => {
+								await sendOwn({ sessionToken: token, applicationId });
+								if (token) {
+									posthog.capture("resume_change_requested", {
+										application_id: applicationId,
+										choice: "original",
+									});
+								}
+							})
 						}
 					/>
 				) : (
@@ -607,9 +634,15 @@ export function ResumeReview({
 							loading={doing === "yes"}
 							disabled={doing !== null}
 							onClick={() =>
-								decide("yes", () =>
-									approve({ sessionToken: token, applicationId, seen }),
-								)
+								decide("yes", async () => {
+									await approve({ sessionToken: token, applicationId, seen });
+									if (token) {
+										posthog.capture("resume_approved", {
+											application_id: applicationId,
+											approving_sends: approvingSends,
+										});
+									}
+								})
 							}
 						>
 							{approvingSends === "no" ? "Approve" : "Approve and send"}
@@ -636,6 +669,7 @@ export function FormReview({
 }) {
 	const { size } = useSizeContext();
 	const { token } = useSession();
+	const posthog = usePostHog();
 	const { data, error, unreachable, reload, recheck } = useReview(
 		useAction(api.applications.form),
 		applicationId,
@@ -718,14 +752,20 @@ export function FormReview({
 					skipLabel="Skip this job"
 					onSkip={() => skip(applicationId)}
 					onSubmit={(answers) =>
-						decide("yes", () =>
-							submit({
+						decide("yes", async () => {
+							await submit({
 								sessionToken: token,
 								applicationId,
 								seen,
 								answers: JSON.stringify(answers),
-							}),
-						)
+							});
+							if (token) {
+								posthog.capture("application_submitted", {
+									application_id: applicationId,
+									surface: inPanel ? "panel" : "review",
+								});
+							}
+						})
 					}
 				/>
 			)}
@@ -749,6 +789,7 @@ export function FailureNote({
 }) {
 	const { size } = useSizeContext();
 	const { token } = useSession();
+	const posthog = usePostHog();
 	const askAgent = useAskAgent();
 	const load = useAction(api.applications.failure);
 	const [reason, setReason] = useState<FunctionReturnType<
@@ -782,7 +823,12 @@ export function FailureNote({
 			<MochiScene
 				kind="coins"
 				action="Upgrade"
-				onAction={() => openTsenta("pricing")}
+				onAction={() => {
+					if (token) {
+						posthog.capture("upgrade_clicked", { source: "out_of_coins" });
+					}
+					openTsenta("pricing");
+				}}
 			/>
 		);
 	}

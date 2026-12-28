@@ -1,6 +1,8 @@
+import { usePostHog } from "@posthog/react";
 import { motion, useReducedMotion } from "motion/react";
-import { type CSSProperties, useState } from "react";
+import { type CSSProperties, useContext, useState } from "react";
 import { GoldCoin } from "@/components/coin-badge";
+import { SessionContext } from "@/components/session";
 import { Button } from "@/components/ui/button";
 import { fontWeights } from "@/lib/font-weight";
 import { typeClass, useSizeContext } from "@/lib/size-context";
@@ -23,6 +25,9 @@ export function UpgradeCreditsCard({
 	className,
 }: UpgradeCreditsCardProps) {
 	const { size } = useSizeContext();
+	const posthog = usePostHog();
+	// The components page has no token.
+	const token = useContext(SessionContext)?.token;
 	const prefersReducedMotion = useReducedMotion();
 	const [flipCount, setFlipCount] = useState(0);
 	const [isHovered, setIsHovered] = useState(false);
@@ -67,7 +72,15 @@ export function UpgradeCreditsCard({
 			<Button
 				variant="secondary"
 				size="compact"
-				onClick={() => openTsenta("pricing")}
+				onClick={() => {
+					if (token) {
+						posthog.capture("upgrade_clicked", {
+							source: "credits_card",
+							coins_left: count,
+						});
+					}
+					openTsenta("pricing");
+				}}
 				style={UPGRADE_BUTTON_STYLE}
 				className="shrink-0 border border-black/[0.06] dark:border-white/[0.08]"
 			>

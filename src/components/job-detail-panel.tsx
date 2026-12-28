@@ -94,6 +94,21 @@ export function jobSubtitle(job: JobMatch) {
 	return [job.companyName, job.location].filter(Boolean).join(" · ");
 }
 
+/** The same for a list. On phones the place gets a line of its own, never cut off. */
+export function JobSubtitle({ job }: { job: JobMatch }) {
+	return (
+		<>
+			<span className="max-md:hidden">{jobSubtitle(job)}</span>
+			<span className="block truncate md:hidden">{job.companyName}</span>
+			{job.location && (
+				<span className="block whitespace-normal text-pretty md:hidden">
+					{job.location}
+				</span>
+			)}
+		</>
+	);
+}
+
 function JobFact({
 	Icon,
 	label,

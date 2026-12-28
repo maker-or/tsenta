@@ -260,7 +260,9 @@ puts it in any of its states. It needs no sign-in, and is on the live site too.
   have a way back instead. A full-height screen with a text field uses
   `useKeyboardHeight`, because iOS lays the keyboard over the page. Text and Fluid
   buttons and menu rows are a step larger there: one block near the end of
-  `src/styles.css` sets that, so don't size them one by one.
+  `src/styles.css` sets that, so don't size them one by one. The copy and ask again
+  buttons under a message come after a long press on touch (`useLongPress` in
+  `chat-row.tsx`).
 - `pretendMochi` answers instead of eve, through `AgentChat`'s `useAgent`. Typing "find
   jobs", "ask me questions" or "apply" gets that kind of reply; anything else gets a
   long one. `pretendApplying` takes an application from Apply to Sent.
@@ -516,3 +518,24 @@ work.
 
 <!-- To turn this off, run npx convex ai-files disable. -->
 <!-- END:convex-agent-rules -->
+
+<!-- posthog:setup:start -->
+## PostHog
+
+Usage data goes to PostHog project 851241 (`posthog.json`). Without its token, it is off.
+
+- Never send what a person wrote or received: resumes, answers, chats, mail, names, email
+  addresses, codes or tokens. Send ids, counts, choices and error codes. Autocapture stays off for
+  the same reason.
+- Recordings are on, and `src/lib/watch-use.ts` decides what they show: our own fixed labels,
+  with all other text, links and pictures hidden and form choices blocked. A new fixed label
+  goes in its list. It also sends `button_pressed`, `disabled_button_pressed` and
+  `repeated_press`.
+- In the browser, use `usePostHog()`, and capture only when there is a session token: the
+  components page has none. `session.tsx` puts `mode` (`live` or `sandbox`) on every event
+  once someone is signed in.
+- `agent-shared/instrumentation.ts` reports the chat agents and `convex/lib/posthogAi.ts` the
+  morning brief: models, tokens and timings, without any content. They don't say the mode.
+- `VITE_PUBLIC_POSTHOG_PROJECT_TOKEN` and `VITE_PUBLIC_POSTHOG_HOST` are in `.env.local` and on
+  Vercel. The brief reads `POSTHOG_PROJECT_TOKEN` and `POSTHOG_HOST` from Convex.
+<!-- posthog:setup:end -->

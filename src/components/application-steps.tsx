@@ -1,3 +1,4 @@
+import { usePostHog } from "@posthog/react";
 import { useAction } from "convex/react";
 import { type ReactNode, useContext, useMemo, useRef, useState } from "react";
 import { AddOnTsenta } from "@/components/add-on-tsenta";
@@ -33,30 +34,44 @@ import type {
 	Applications,
 	FormDraft,
 } from "@/components/use-applications";
+import { useTouchPrimary } from "@/hooks/use-touch-primary";
 import { type FormAnswers, isEmpty } from "@/lib/inline-form";
 import { typeClass, useSizeContext } from "@/lib/size-context";
 import { cn } from "@/lib/utils";
 import { api } from "../../convex/_generated/api";
 
-/** Something to look at in the side panel. Grayed out once it is dealt with. */
+/**
+ * Something to look at in the side panel. Grayed out once it is dealt with. On touch
+ * the whole card opens it, and on phones its buttons go under the words.
+ */
 function StepCard({
 	job,
 	title,
 	done,
+	onOpen,
 	children,
 }: {
 	job: JobMatch;
 	title: string;
 	/** How it was dealt with. */
 	done?: string;
+	onOpen?: () => void;
 	children?: ReactNode;
 }) {
 	const { size } = useSizeContext();
+	const isTouch = useTouchPrimary();
+	const stacks = done === undefined;
 	return (
 		<CardGroup orientation="inline" fluidHover={false}>
 			<Card
-				className="px-2.5 transition-opacity duration-200"
+				className={cn(
+					"px-2.5 transition-opacity duration-200",
+					stacks &&
+						"max-md:grid max-md:grid-cols-[auto_minmax(0,1fr)] max-md:gap-y-0 max-md:pb-3",
+				)}
 				disabled={done !== undefined}
+				label={title}
+				onClick={isTouch ? onOpen : undefined}
 			>
 				<MatchLogo job={job} />
 				<CardHeader>
@@ -65,7 +80,11 @@ function StepCard({
 						{job.companyName}
 					</CardDescription>
 				</CardHeader>
-				<CardFooter>
+				<CardFooter
+					className={cn(
+						stacks && "max-md:col-start-2 max-md:ml-0 max-md:gap-2",
+					)}
+				>
 					{done ? (
 						<span
 							className={cn(
@@ -176,6 +195,7 @@ function FormStep({
 	applications: Applications;
 }) {
 	const { token } = useSession();
+	const posthog = usePostHog();
 	const { data, error, unreachable, reload, recheck } = useReview(
 		useAction(api.applications.form),
 		applicationId,
@@ -264,10 +284,16 @@ function FormStep({
 			<ChatText from="mochi">
 				Ready to go. Check it first, or send it to {job.companyName}.
 			</ChatText>
-			<StepCard job={job} title="Your application">
+			<StepCard
+				job={job}
+				title="Your application"
+				onOpen={doing === null ? () => applications.open(job.id) : undefined}
+			>
 				<Button
 					variant="ghost"
 					size="compact"
+					// Under the title on phones, so its words line up with it.
+					className="max-md:-ml-3"
 					disabled={doing !== null}
 					onClick={() => applications.open(job.id)}
 				>
@@ -278,14 +304,21 @@ function FormStep({
 					loading={doing === "yes"}
 					disabled={doing !== null || missing.length > 0}
 					onClick={() =>
-						decide("yes", () =>
-							submit({
+						decide("yes", async () => {
+							await submit({
 								sessionToken: token,
 								applicationId,
 								seen,
 								answers: JSON.stringify(answers),
-							}),
-						)
+							});
+							// The components page has no token.
+							if (token) {
+								posthog.capture("application_submitted", {
+									application_id: applicationId,
+									surface: "chat",
+								});
+							}
+						})
 					}
 				>
 					Send
@@ -349,6 +382,7 @@ export function ApplicationSteps({
 					<StepCard
 						job={job}
 						title="Tailored resume"
+						onOpen={() => applications.open(job.id)}
 						done={
 							stage === "resume"
 								? undefined

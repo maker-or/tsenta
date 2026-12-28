@@ -125,6 +125,21 @@ function controlFor(
 	};
 }
 
+/** "a file for “Please upload your references”" */
+const fileFor = (question: string) =>
+	`a file for “${question.replace(/[\s:.*]+$/, "")}”`;
+
+/**
+ * Whether a question's answer is a file. Tsenta takes no files from an app. Some forms
+ * call an upload plain text, so then the question's own words tell.
+ */
+const wantsFile = (kind: string, question: string, raw: Raw) =>
+	/file|upload|attach/.test(kind) ||
+	(/^(text|textarea)?$/.test(kind) &&
+		!raw.value &&
+		/^(please )?(upload|attach)\b/i.test(question) &&
+		!/\b(link|url|paste)\b/i.test(question));
+
 export function readForm(review: Raw) {
 	const editableIds = new Set(
 		Array.isArray(review.editableFieldIds) ? review.editableFieldIds : [],
@@ -148,6 +163,21 @@ export function readForm(review: Raw) {
 		let label = base;
 		for (let copy = 2; labels.has(label); copy++) label = `${base} (${copy})`;
 		labels.add(label);
+		const kind = (asString(raw.kind) ?? "").toLowerCase();
+		if (wantsFile(kind, question, raw)) {
+			const { value } = raw;
+			const added = Array.isArray(value) ? value.length > 0 : Boolean(value);
+			if (added) {
+				missing.delete(id);
+				fixed.push({
+					label,
+					value: asText(raw.display) ?? asText(value) ?? "Added",
+				});
+			} else if (raw.required === true || missing.has(id)) {
+				missing.set(id, { label: fileFor(question) });
+			}
+			continue;
+		}
 		if (raw.editable !== true || !editableIds.has(id)) {
 			const value = asText(raw.display) ?? asText(raw.value);
 			if (value) fixed.push({ label, value });
@@ -156,7 +186,7 @@ export function readForm(review: Raw) {
 		missing.delete(id);
 		const options = optionsOf(raw);
 		const control = controlFor(
-			(asString(raw.kind) ?? "").toLowerCase(),
+			kind,
 			raw,
 			options.map((option) => option.label),
 		);

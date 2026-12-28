@@ -1,3 +1,4 @@
+import { usePostHog } from "@posthog/react";
 import { useAction, useMutation } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -121,6 +122,7 @@ function mapAnswers<From, To>(
 /** The person's applications, and the buttons that move them along. */
 export function useApplications() {
 	const { token } = useSession();
+	const posthog = usePostHog();
 	const { updateBalance } = useDashboard();
 	const loadList = useAction(api.applications.list);
 	const loadBalance = useAction(api.applications.balance);
@@ -294,11 +296,28 @@ export function useApplications() {
 		for (const jobId of ids) {
 			try {
 				await startOne({ sessionToken: token, jobId });
+				// The components page has no token.
+				if (token) {
+					posthog.capture("application_started", { job_id: jobId });
+					posthog.logger.info("application start accepted", { job_id: jobId });
+				}
 				unseen.push(jobId);
 			} catch (error) {
 				// A second press while the first is being done is not a problem.
 				if (errorCode(error) === "busy") unseen.push(jobId);
-				else setProblems((all) => ({ ...all, [jobId]: problemOf(error) }));
+				else {
+					if (token) {
+						posthog.capture("application_start_failed", {
+							job_id: jobId,
+							error_code: errorCode(error) ?? "unknown",
+						});
+						posthog.logger.warn("application start failed", {
+							job_id: jobId,
+							error_code: errorCode(error) ?? "unknown",
+						});
+					}
+					setProblems((all) => ({ ...all, [jobId]: problemOf(error) }));
+				}
 			}
 		}
 		// It isn't over until the application shows up, or the person is told that
@@ -367,6 +386,14 @@ export function useApplications() {
 			}
 		} catch (error) {
 			const problem = problemOf(error);
+			if (token) {
+				for (const jobId of jobs) {
+					posthog.capture("application_start_failed", {
+						job_id: jobId,
+						error_code: errorCode(error) ?? "unknown",
+					});
+				}
+			}
 			if (problem.needsResume && hadNoResume) problem.needsResume = "still";
 			setProblems((all) => ({
 				...all,
@@ -469,6 +496,7 @@ export function useApplications() {
 				onUndo?.();
 			};
 			setPassed((all) => [...all, id]);
+			if (token) posthog.capture("job_passed", { job_id: id });
 			if (selectedMatchId === id) select(null);
 			// Unsaved, it would come back after a reload, so it comes back now.
 			savePass({ sessionToken: token, jobId: id, passed: true }).catch(

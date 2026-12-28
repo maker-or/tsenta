@@ -1,3 +1,4 @@
+import { usePostHog } from "@posthog/react";
 import { useAction } from "convex/react";
 import { ConvexError } from "convex/values";
 import { type FormEvent, useId, useState } from "react";
@@ -24,6 +25,7 @@ export function SignIn({
 	onSignedIn: (token: string) => void;
 }) {
 	const { size } = useSizeContext();
+	const posthog = usePostHog();
 	const sendCode = useAction(api.auth.sendCode);
 	const verifyCode = useAction(api.auth.verifyCode);
 	const inputId = useId();
@@ -43,9 +45,15 @@ export function SignIn({
 		setPending(true);
 		try {
 			if (sent) {
-				onSignedIn(await verifyCode({ signupId: sent.signupId, code: typed }));
+				const token = await verifyCode({
+					signupId: sent.signupId,
+					code: typed,
+				});
+				posthog.capture("signed_in", { after_session_ended: ended });
+				onSignedIn(token);
 			} else {
 				setSent(await sendCode({ email }));
+				posthog.capture("sign_in_code_requested");
 			}
 		} catch (cause) {
 			setError(errorMessage(cause));

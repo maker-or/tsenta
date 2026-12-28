@@ -27,6 +27,7 @@ import {
 	recentArticles,
 	trackFor,
 } from "./lib/reading";
+import { aiTelemetry } from "./lib/posthogAi";
 import { tsentaFor } from "./lib/tsenta";
 import type { Mode } from "./store";
 
@@ -323,8 +324,11 @@ async function choose(
 	facts: Facts,
 	day: string,
 	earlier: Earlier,
+	userId: Id<"users">,
+	briefId: Id<"morningBriefs">,
 ): Promise<Answer | null> {
 	if (!env.ANTHROPIC_API_KEY) return null;
+	const observed = aiTelemetry(userId, briefId);
 	try {
 		const { output } = await generateText({
 			model: createAnthropic({ apiKey: env.ANTHROPIC_API_KEY })(
@@ -342,6 +346,7 @@ async function choose(
 			maxRetries: 1,
 			maxOutputTokens: 4_000,
 			abortSignal: AbortSignal.timeout(WRITE_MS),
+			...observed.options,
 		});
 		return output;
 	} catch (error) {
@@ -351,6 +356,8 @@ async function choose(
 			error instanceof Error ? error.name : "unknown",
 		);
 		return null;
+	} finally {
+		await observed.flush();
 	}
 }
 
@@ -475,6 +482,7 @@ async function compose(
 	mode: Mode,
 	day: string,
 	earlier: Earlier,
+	briefId: Id<"morningBriefs">,
 ): Promise<BriefContent> {
 	const facts = factsFor(
 		ctx,
@@ -482,7 +490,8 @@ async function compose(
 		await tsentaFor(ctx, userId, mode),
 		earlier,
 	);
-	const picks = (await choose(facts, day, earlier)) ?? undefined;
+	const picks =
+		(await choose(facts, day, earlier, userId, briefId)) ?? undefined;
 	const unchecked: BriefPart[] = [];
 	// One part that doesn't load never takes the others with it.
 	async function part<T>(name: BriefPart, make: () => Promise<T>, empty: T) {
@@ -519,6 +528,7 @@ export const generate = internalAction({
 				pending.mode,
 				pending.day,
 				pending.earlier,
+				id,
 			);
 		} catch {
 			console.warn("The morning brief couldn’t be made");

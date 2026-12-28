@@ -1,3 +1,4 @@
+import { usePostHog } from "@posthog/react";
 import type { FunctionReturnType } from "convex/server";
 import {
 	ClientError,
@@ -505,6 +506,7 @@ export function AgentChat({
 	useAgent?: (options: Parameters<typeof useEveAgent>[0]) => ChatAgent;
 }) {
 	const { token } = useSession();
+	const posthog = usePostHog();
 	const keyboard = useKeyboardHeight();
 	const [draft, setDraft] = useState("");
 	const [queue, setQueue] = useState<QueuedMessage[]>([]);
@@ -767,6 +769,10 @@ export function AgentChat({
 					closed
 						? undefined
 						: (contact) => {
+								// The components page has no token.
+								if (token) {
+									posthog.capture("contact_picked", { agent: mochi });
+								}
 								send(pickMessage(contact), { turnPolicy: "queue" }).catch(
 									() => {},
 								);
@@ -1018,6 +1024,12 @@ export function AgentChat({
 							onValueChange={setDraft}
 							onSend={(text) => {
 								setDraft("");
+								if (token) {
+									posthog.capture("chat_message_sent", {
+										agent: mochi,
+										is_new_chat: chatId === undefined,
+									});
+								}
 								sendMessage(text);
 							}}
 							disabled={resuming || closed}
