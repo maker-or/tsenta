@@ -10,8 +10,9 @@ import { PretendBackend } from "@/showcase/pretend-backend";
 import { pretendMochi, type Step, type Turn } from "@/showcase/pretend-mochi";
 import { EARLIER_CHATS } from "@/showcase/samples";
 
-// The two chats a button in the morning brief opens. Each has its own Mochi. What can
-// happen in any chat, such as a failed reply, is in the Chat entry.
+// The two chats a button in the morning brief opens, each with its own Mochi, and one
+// where they take over from each other. What can happen in any chat, such as a failed
+// reply, is in the Chat entry.
 
 const SIZE = {
 	widths: { desktop: 1100, phone: 390 },
@@ -302,6 +303,84 @@ export const referralChat = defineEntry<{ state: keyof typeof REFERRAL }>({
 					? noteTo(person, person.email ? "email" : "linkedin")
 					: [{ say: "Press the button under the person you’d like to ask." }];
 			}}
+			restart={restart}
+		/>
+	),
+});
+
+const SWITCHED: Turn[] = [
+	{ person: "Any news from Brightwater Labs?" },
+	{
+		mochi: [
+			{
+				say: "Yes. You have an interview with Theo Marsh, who leads the frontend team, for 45 minutes.",
+			},
+		],
+	},
+	{ person: "Help me practise for it." },
+	{
+		mochi: [
+			{ say: "Let’s get you ready for Brightwater." },
+			{ use: "switch_mochi", output: { now: "interviews" } },
+			{
+				say: "Theo wants one project and the trade-offs you made. First one: what was the hardest decision in your booking redesign, and what did you give up?",
+			},
+		],
+	},
+	{
+		person: "I’ll do that later. Who could refer me at Harborlight Health?",
+	},
+	{
+		mochi: [
+			{ say: "Let’s find someone at Harborlight." },
+			{ use: "switch_mochi", output: { now: "connections" } },
+			{ use: "find_contacts", output: { contacts: PEOPLE } },
+			{
+				say: "I’d start with Priya, since you both worked at Harbor Labs. Who should I write to?",
+			},
+		],
+	},
+	{ person: "None for now. Show me new jobs." },
+	{
+		mochi: [
+			{ say: "Back to the search." },
+			{ use: "switch_mochi", output: { now: "general" } },
+			{
+				say: "What should I look for: more frontend roles, or something new?",
+			},
+		],
+	},
+];
+
+const SWITCHING = {
+	interview: [
+		"To interviews",
+		"You asked to practise in an ordinary chat. Mochi says one line, then goes on in a tie. What was said before keeps its look.",
+	],
+	referral: [
+		"To a referral",
+		"You asked who could refer you. Mochi goes on as a mail carrier.",
+	],
+	back: [
+		"Back again",
+		"You asked for jobs, so Mochi takes the costume off. It is one chat all along.",
+	],
+} satisfies Record<string, Named>;
+const SWITCHES = { interview: 4, referral: 6, back: 8 };
+
+export const switchingChat = defineEntry<{ state: keyof typeof SWITCHING }>({
+	id: "switching-chat",
+	name: "Changing costumes",
+	...SIZE,
+	topics: [{ name: "Changing costumes", states: SWITCHING }],
+	start: { state: "interview" },
+	Demo: ({ values: { state }, restart }) => (
+		<BriefChat
+			agent="general"
+			title="Any news from Brightwater Labs?"
+			turns={SWITCHED.slice(0, SWITCHES[state])}
+			busy={false}
+			replyTo={() => [{ say: "Sure. Tell me a little more?" }]}
 			restart={restart}
 		/>
 	),

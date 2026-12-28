@@ -2,7 +2,12 @@ import { PostHogProvider } from "@posthog/react";
 import { createRootRoute, HeadContent, Scripts } from "@tanstack/react-router";
 import type { CSSProperties, ReactNode } from "react";
 import { Providers } from "../components/providers";
-import { HIDDEN_PARTS, maskAttribute, maskText } from "../lib/watch-use";
+import {
+	HIDDEN_PARTS,
+	maskAttribute,
+	maskText,
+	oneChatPage,
+} from "../lib/watch-use";
 import appCss from "../styles.css?url";
 
 // The only font is Allo (the allo-font package, imported in styles.css):
@@ -88,7 +93,9 @@ function RootDocument({ children }: { children: ReactNode }) {
 							autocapture: false,
 							rageclick: false,
 							capture_dead_clicks: false,
-							capture_heatmaps: false,
+							// Only where on the page someone pressed, moved or scrolled.
+							capture_heatmaps: true,
+							before_send: oneChatPage,
 							session_recording: {
 								maskAllInputs: true,
 								maskTextSelector: "*",

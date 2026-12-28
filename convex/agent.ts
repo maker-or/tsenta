@@ -452,7 +452,8 @@ function parseContact(raw: Record<string, unknown> | null) {
 		contactId,
 		fullName,
 		title: asString(raw.title),
-		kind: asLabel(raw.kind),
+		// Sent in either case, such as hiring_manager.
+		kind: asLabel(asString(raw.kind)?.toUpperCase()),
 		/** How they know each other. Often there is nothing. */
 		connectionReason: asString(raw.connectionReason),
 		/** Why Tsenta picked them. Only on the recommended one. */
@@ -668,5 +669,19 @@ export const briefContext = action({
 			{ userId, id: briefId },
 		);
 		return brief && aboutBrief(brief, part, index);
+	},
+});
+
+/** The brief that is on their home page. Null when there is none yet. */
+export const readBrief = action({
+	args: caller,
+	handler: async (
+		ctx,
+		{ secret, userId },
+	): Promise<{ madeOn: string; brief: BriefContent } | null> => {
+		await requireAgent(secret);
+		const latest: { day: string; content: BriefContent } | null =
+			await ctx.runQuery(internal.briefs.latestFor, { userId });
+		return latest && { madeOn: latest.day, brief: latest.content };
 	},
 });

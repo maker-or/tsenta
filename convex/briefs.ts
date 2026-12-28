@@ -155,26 +155,36 @@ export const statusOn = query({
  * The last brief that is ready. It stays until the next one comes. One that failed, is
  * still being made, or has nothing in it never shows.
  */
+async function latestBrief(ctx: QueryCtx, userId: Id<"users">) {
+	const rows = await ctx.db
+		.query("morningBriefs")
+		.withIndex("by_day", (q) => q.eq("userId", userId))
+		.order("desc")
+		// There can be one for each mode on a day.
+		.take(2 * REMEMBERED_BRIEFS);
+	const current = await modeOf(ctx, userId);
+	for (const { _id, day, mode, status, content } of rows) {
+		if (mode !== current || status !== "ready" || !content) continue;
+		if (saysSomething(content)) {
+			return { id: _id, day, sandbox: mode === "sandbox", content };
+		}
+	}
+	return null;
+}
+
 export const latest = query({
 	args: { sessionToken: v.string() },
 	handler: async (ctx, { sessionToken }) => {
 		const session = await findSession(ctx, sessionToken);
 		if (!session) throw appError("signed_out", "Sign in to continue.");
-		const rows = await ctx.db
-			.query("morningBriefs")
-			.withIndex("by_day", (q) => q.eq("userId", session.userId))
-			.order("desc")
-			// There can be one for each mode on a day.
-			.take(2 * REMEMBERED_BRIEFS);
-		const current = await modeOf(ctx, session.userId);
-		for (const { _id, day, mode, status, content } of rows) {
-			if (mode !== current || status !== "ready" || !content) continue;
-			if (saysSomething(content)) {
-				return { id: _id, day, sandbox: mode === "sandbox", content };
-			}
-		}
-		return null;
+		return await latestBrief(ctx, session.userId);
 	},
+});
+
+/** The same brief, for Mochi to talk about. */
+export const latestFor = internalQuery({
+	args: { userId: v.id("users") },
+	handler: (ctx, { userId }) => latestBrief(ctx, userId),
 });
 
 /** Runs every minute: starts the brief for everyone whose 8 AM has come. */

@@ -5,7 +5,7 @@ import {
 	formatAnswer,
 	readAnswers,
 	SKIP_FORM,
-} from "../../../../src/lib/inline-form";
+} from "../../src/lib/inline-form";
 
 const NEEDS_OPTIONS = ["radio", "select", "combobox", "checkboxes"];
 
@@ -74,7 +74,7 @@ const field = z
 		}
 	});
 
-export default defineWorkflowTool({
+const showForm = defineWorkflowTool({
 	description: `Ask the person for details with a short form in the chat, and wait for their answers. Use it when you need something only they can tell you. Put everything you need now in one form.
 
 Pick the component that fits the answer:
@@ -128,3 +128,5 @@ If none of these is an exact match, use the closest. When unsure, use text.`,
 		};
 	},
 });
+
+export default showForm;

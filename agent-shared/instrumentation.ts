@@ -1,19 +1,35 @@
 // Sends every Mochi's model and tool calls to PostHog AI Observability. Each agent in
 // agents/ uses this one file. A chat is a session and a turn is a trace.
-// Only models, tokens, timings, tool names and error codes are sent: never what was said,
-// what a tool was given or returned, or an error's own words, which can quote them.
+// What people write and what Mochi answers is sent (ai-messages.ts picks it out).
+// What a tool was given or returned never is, nor an error's own words, which can quote it:
+// that is raw Tsenta data, such as resumes and mail.
 import { getCurrentAuth } from "eve/context";
 import {
 	defineInstrumentation,
 	type InstrumentationEvent,
 } from "eve/instrumentation";
+import type { MochiAgent } from "../src/lib/mochi-agents";
 import { getPostHogClient } from "../src/lib/posthog-server";
+import { messagesOf, replyOf } from "./ai-messages";
+import { mochiTold } from "./mochis";
 
 type Scope = InstrumentationEvent<"model.call.started">["scope"];
 type ModelCall = {
 	startedAt: number;
 	model: string;
 	provider: string;
+	messages: ReturnType<typeof messagesOf>;
+	mochi?: MochiAgent;
+};
+
+/**
+ * The version each file in mochis/ has under Prompts in PostHog. After changing one,
+ * publish it there and raise its number here.
+ */
+const PROMPT_VERSIONS: Record<MochiAgent, number> = {
+	general: 2,
+	interviews: 2,
+	connections: 2,
 };
 
 /** A model call starts and settles in the same process, so this stays in memory. */
@@ -35,7 +51,7 @@ function about(scope: Scope) {
 
 function send(event: string, scope: Scope, properties: Record<string, unknown>) {
 	const { distinctId, properties: ids } = about(scope);
-	getPostHogClient()?.capture({
+	getPostHogClient()?.captureAi({
 		distinctId,
 		event,
 		properties: { ...ids, ...properties },
@@ -60,21 +76,24 @@ function log(
 	});
 }
 
-export default defineInstrumentation({
-	// They hold the person's mail, resume and job search. With both off, eve leaves the
-	// content out of the events below altogether.
+export const mochiInstrumentation = defineInstrumentation({
 	tracePolicy: () => ({
 		emit: true,
-		recordInputs: false,
-		recordOutputs: false,
+		recordInputs: true,
+		recordOutputs: true,
 	}),
 	events: {
 		"model.call.started": (event) => {
+			const messages = messagesOf(event.input);
+			const [told] = messages?.[0]?.content ?? [];
 			modelCalls.set(event.idempotencyKey, {
 				startedAt: Date.now(),
 				model: event.model.modelId,
 				// "anthropic.messages" is priced as "anthropic".
 				provider: event.model.provider.split(".")[0],
+				messages,
+				// A chat can switch between them, even within one reply.
+				mochi: told?.type === "text" ? mochiTold(told.text) : undefined,
 			});
 		},
 		"model.call.settled": (event) => {
@@ -84,6 +103,13 @@ export default defineInstrumentation({
 				$ai_span_id: event.idempotencyKey,
 				$ai_model: call?.model,
 				$ai_provider: call?.provider,
+				$ai_input: call?.messages,
+				...(call?.mochi && {
+					$ai_prompt_name: `mochi-${call.mochi}`,
+					$ai_prompt_version: PROMPT_VERSIONS[call.mochi],
+					// Which Mochi it was.
+					$ai_span_name: `mochi-${call.mochi}`,
+				}),
 				...(call && { $ai_latency: (Date.now() - call.startedAt) / 1000 }),
 			};
 			if (event.outcome === "failed") {
@@ -107,6 +133,7 @@ export default defineInstrumentation({
 			});
 			send("$ai_generation", event.scope, {
 				...shared,
+				$ai_output_choices: call?.messages && replyOf(event.content),
 				$ai_input_tokens: usage.inputTokens,
 				$ai_output_tokens: usage.outputTokens,
 				$ai_cache_read_input_tokens: usage.inputTokenDetails?.cacheReadTokens,

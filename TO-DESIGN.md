@@ -32,6 +32,7 @@ one of those in another place, and need no new design.
 | They don't like the tailored resume | Change it: say what to change, or use their own |
 | They applied to a top match | It says Applying, then moves to Your applications |
 | They passed on a job | It is gone for good, with Undo |
+| They want something another Mochi does | The same chat goes on. Mochi says one line, then answers in the other costume. What was said before keeps its look |
 | Mochi is asked for something it can't do | It says so, and where to do it |
 | We changed one of their Tsenta settings | A line above the first resume. We don't change it back |
 | A salary | LPA when the employer says CTC, otherwise the amount with its currency |

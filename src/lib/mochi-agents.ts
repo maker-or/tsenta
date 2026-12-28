@@ -1,6 +1,7 @@
-// The agents someone can talk to. They are all Mochi, each with its own folder in
-// agents/ (agent.ts, instructions, tools) and its own costume. How a chat is opened
-// decides which one it is with, for good. The morning brief has an agent of its own (convex/briefAgent.ts), which nobody talks to.
+// The Mochis someone can talk to: each has its own instructions, tools and costume
+// (agent-shared/mochis/). How a chat is opened decides who starts it and which agent in
+// agents/ keeps it. From there they hand it to each other with switch_mochi. The morning
+// brief is made by an agent of its own (convex/briefAgent.ts), which nobody talks to.
 import { askedFromBrief } from "./brief-ask";
 
 export const MOCHI_AGENTS = [

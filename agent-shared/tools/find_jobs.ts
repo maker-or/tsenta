@@ -1,7 +1,7 @@
 import { defineTool } from "eve/tools";
 import { z } from "zod";
-import { api } from "../../../../convex/_generated/api";
-import { caller, convex, load } from "../../../../agent-shared/convex";
+import { api } from "../../convex/_generated/api";
+import { caller, convex, load } from "../convex";
 
 export default defineTool({
 	description:

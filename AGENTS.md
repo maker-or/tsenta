@@ -172,7 +172,9 @@ form, every answer editable → the last Apply.
   cloud is the only sign: Tsenta's own steps are never listed there, by choice.
 - The chat asks only what Mochi can't answer, one question at a time
   (`question-steps.tsx`, on Fluid's `AskUserQuestions`, with Fluid's date picker
-  for dates). The whole form is only ever in the side panel, behind Review.
+  for dates). Its month and year are two selects (`date-caption.tsx`), so a birthday isn't
+  hundreds of presses away: pass `PICK_MONTH_AND_YEAR` to any new date picker. The whole form
+  is only ever in the side panel, behind Review.
 - A salary is asked in LPA when the employer says CTC (`salaryField` in
   `src/lib/inline-form.ts`), and otherwise as text with its currency (`anySalary`).
   `employerForm.ts` finds employers' text fields that really ask for a salary or
@@ -339,19 +341,26 @@ in `node_modules/eve/docs/` before changing it.
 - `convex/passes.ts` — jobs they passed on, left out of every search until undone.
 - `convex/chats.ts` — titles and addresses of past chats, for the menu in the chat.
   What was said stays in eve.
-- `general` does everything, `interviews` prepares one interview or assessment,
-  `connections` finds someone to refer them and writes the note. All are Mochi, each in its
-  own costume (`src/lib/mochi-agents.ts`). Only a button in the morning brief opens the last
-  two. A chat stays with its agent: `with` in the address and `agent` in `chats` say which,
-  and neither means `general`. The brief has a fourth agent (`convex/briefAgent.ts`), which
-  nobody talks to and which has no costume.
+- Three Mochis share every chat and hand it to each other: `interviews` prepares an interview
+  or assessment, `connections` finds someone to refer them and writes the note, and `general`
+  does the rest. What each is told and its only tools are in `agent-shared/mochis/`. The
+  `switch_mochi` tool sets who talks now (`agent-shared/mochi-now.ts`, kept by eve with the
+  chat). eve asks for the instructions and tools again before each model call, so a switch
+  counts within the same reply, and the whole conversation stays.
+- Which folder in `agents/` keeps a chat never changes: it is the Mochi the chat was opened
+  with. `with` in the address and `agent` in `chats` say which, and neither means `general`.
+  Only a button in the morning brief opens the other two.
+- `read_brief` gives any of them the brief that is on the home page. The brief itself is made
+  by a fourth agent (`convex/briefAgent.ts`), which nobody talks to and which has no costume.
 - `agents/<name>/agent/agent.ts` — model, when a long chat is summarized, and spend limit
   (`general` only: the other two never run out or close, on purpose).
   eve's default tools (shell, files, web) are off; keep them off.
-- `agents/<name>/agent/instructions.md` — how it behaves and writes.
-- `agents/<name>/agent/tools/*.ts` — one file per tool, and only the ones it may use. Tools
-  that more than one has live in `agent-shared/tools/`, and are only exported there. The
-  user always comes from the session, never from the model's input.
+- `agents/<name>/agent/instructions.ts` and `tools/mochi.ts` only pass on the shared set. To
+  change how a Mochi behaves, edit its file in `agent-shared/mochis/`. It must start with
+  "You are Mochi", or its traces lose their words.
+- `agent-shared/tools/*.ts` — one file per tool. A new one goes in `mochis/index.ts`, only for
+  the Mochis that may use it. The user always comes from the session, never from the model's
+  input. `show_form` waits for the person, so it must stay a top-level `const`.
 - People from `find_contacts` show as up to three cards (`contact-cards.tsx`). Choosing one
   sends "Write to …" with their id in a hidden second part (`src/lib/contact-pick.ts`).
   Tsenta has no request that returns people with their emails, so `findContacts` adds them
@@ -423,9 +432,10 @@ The interface:
   everyone. `src/components/mochi-picture.tsx` and `src/components/person-face.tsx` share one style: no
   background, two shades of one color (green, blue), thick wobbly lines and
   little detail. The person's face takes the text color, and
-  stands in for "you've" in the home screen's summary. In a chat Mochi wears the costume of
-  the agent (`MochiAgentContext`): a tie and briefcase for interviews, a mail
-  carrier's cap and bag for connections. The lines must show on both the light and the dark page. Not
+  stands in for "you've" in the home screen's summary. In a chat each of Mochi's
+  rows wears the costume of who said it (`MochiAgentContext`): a tie and briefcase for
+  interviews, a mail carrier's cap and bag for connections. A switch starts a new row, so
+  what was said before keeps its look (`piecesOf` in `agent-chat.tsx`). The lines must show on both the light and the dark page. Not
   used at the moment: `mochi-dog.svg` (set aside, same style), `mochi.png` (the
   old painted cat) and `mochi-signature.png` (the handwritten name).
 - `src/components/message-actions.tsx` — the buttons under a message, in
@@ -524,9 +534,16 @@ work.
 
 Usage data goes to PostHog project 851241 (`posthog.json`). Without its token, it is off.
 
-- Never send what a person wrote or received: resumes, answers, chats, mail, names, email
+- Never send what a person wrote or received: resumes, answers, mail, names, email
   addresses, codes or tokens. Send ids, counts, choices and error codes. Autocapture stays off for
-  the same reason.
+  the same reason. Heatmaps are on: they send only where someone pressed, moved or scrolled. The
+  free plan collects them for three addresses at most, which are those of the saved heatmaps in
+  PostHog: `/` and `/agent` on the live site, so never on localhost.
+- Two exceptions, chosen by the user. The email someone signs in with is on their person in
+  PostHog (`session.tsx`), so people show by email instead of id: nowhere else, and never in an
+  event. And chats: PostHog gets Mochi's instructions, what the
+  person writes and what Mochi answers, and never what a tool was given or returned, our notes
+  to Mochi or eve's summaries (`agent-shared/ai-messages.ts`).
 - Recordings are on, and `src/lib/watch-use.ts` decides what they show: our own fixed labels,
   with all other text, links and pictures hidden and form choices blocked. A new fixed label
   goes in its list. It also sends `button_pressed`, `disabled_button_pressed` and
@@ -534,8 +551,12 @@ Usage data goes to PostHog project 851241 (`posthog.json`). Without its token, i
 - In the browser, use `usePostHog()`, and capture only when there is a session token: the
   components page has none. `session.tsx` puts `mode` (`live` or `sandbox`) on every event
   once someone is signed in.
-- `agent-shared/instrumentation.ts` reports the chat agents and `convex/lib/posthogAi.ts` the
-  morning brief: models, tokens and timings, without any content. They don't say the mode.
+- `agent-shared/instrumentation.ts` reports the chat agents, and `convex/lib/posthogAi.ts` the
+  morning brief, without any content: its prompt is made of mail and jobs. Neither says the mode.
+- Each file in `agent-shared/mochis/` has a copy under Prompts in PostHog (`mochi-general`,
+  `mochi-interviews`, `mochi-connections`), so versions can be compared. The file is what runs.
+  After changing it, publish the new text there and raise its number in `PROMPT_VERSIONS`
+  (`agent-shared/instrumentation.ts`).
 - `VITE_PUBLIC_POSTHOG_PROJECT_TOKEN` and `VITE_PUBLIC_POSTHOG_HOST` are in `.env.local` and on
   Vercel. The brief reads `POSTHOG_PROJECT_TOKEN` and `POSTHOG_HOST` from Convex.
 <!-- posthog:setup:end -->

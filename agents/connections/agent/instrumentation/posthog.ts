@@ -1,1 +1,1 @@
-export { default } from "../../../../agent-shared/instrumentation";
+export { mochiInstrumentation as default } from "../../../../agent-shared/instrumentation";

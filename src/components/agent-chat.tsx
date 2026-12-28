@@ -68,7 +68,7 @@ import { pressedJobId, pressMessage, similarJobs } from "@/lib/apply-press";
 import { askedFromBrief } from "@/lib/brief-ask";
 import { pickedContactId, pickMessage } from "@/lib/contact-pick";
 import { type FormField, readAnswers, SKIP_FORM } from "@/lib/inline-form";
-import type { MochiAgent } from "@/lib/mochi-agents";
+import { isMochiAgent, type MochiAgent } from "@/lib/mochi-agents";
 import {
 	isGreetingId,
 	MOCHI_GREETINGS,
@@ -124,6 +124,39 @@ function toolsOf(message: EveMessage) {
 	return message.parts.filter(
 		(part): part is EveToolPart => part.type === "tool" && !part.hidden,
 	);
+}
+
+/** Who took over with this step, if it was a switch. */
+function switchedTo(part: EveMessage["parts"][number]) {
+	if (
+		part.type !== "tool" ||
+		part.name !== "switch_mochi" ||
+		part.state !== "completed"
+	) {
+		return null;
+	}
+	const now = (part.output as { now?: unknown } | null | undefined)?.now;
+	return isMochiAgent(now) ? now : null;
+}
+
+/** What one Mochi says in a reply. */
+type Piece = { mochi: MochiAgent; message: EveMessage };
+
+/** A reply, cut where another Mochi took over. `mochi` is who begins it. */
+function piecesOf(message: EveMessage, mochi: MochiAgent): Piece[] {
+	const pieces: Piece[] = [];
+	let from = 0;
+	message.parts.forEach((part, index) => {
+		const next = switchedTo(part);
+		if (!next || next === mochi) return;
+		const parts = message.parts.slice(from, index);
+		pieces.push({ mochi, message: { ...message, parts } });
+		mochi = next;
+		from = index + 1;
+	});
+	const parts = from ? message.parts.slice(from) : message.parts;
+	pieces.push({ mochi, message: from ? { ...message, parts } : message });
+	return pieces;
 }
 
 /** The jobs a finished search returned. */
@@ -517,7 +550,7 @@ export function AgentChat({
 		chatId || hasPendingPrompt() ? undefined : pickGreeting(),
 	);
 
-	// Known before any message is there, so it is the right Mochi from the start.
+	// Who the chat was opened with. Its address goes by this one, whoever talks now.
 	const [mochi] = useState(() => agentName ?? pendingAgent());
 
 	const [reopened] = useState(chatId !== undefined);
@@ -556,6 +589,19 @@ export function AgentChat({
 		});
 		return () => window.clearTimeout(timer);
 	}, [send]);
+
+	const pieces = useMemo(() => {
+		let now = mochi;
+		return messages.map((message) => {
+			const said = piecesOf(message, now);
+			now = said[said.length - 1].mochi;
+			return said;
+		});
+	}, [messages, mochi]);
+	/** Who is talking after this many messages. */
+	const mochiAfter = (count: number) =>
+		pieces[count - 1]?.at(-1)?.mochi ?? mochi;
+	const mochiNow = mochiAfter(messages.length);
 
 	const jobsById = useMemo(
 		() =>
@@ -724,8 +770,11 @@ export function AgentChat({
 			applications.rows === null &&
 			applications.listError === null);
 
-	function replyTo(index: number, goesOn: boolean) {
-		const message = messages[index];
+	function replyTo(
+		index: number,
+		goesOn: boolean,
+		message: EveMessage | undefined = messages[index],
+	) {
 		if (message?.role !== "assistant") return null;
 		const asked = messages[index - 1];
 		const askedId = pressedJobId(asked?.parts);
@@ -741,7 +790,9 @@ export function AgentChat({
 				(askedId === job.id && !canApply(applications.stateOf(job.id).stage)),
 		);
 		const onAskAgain =
-			message === last && lastSent && !busy && !closed ? sendAgain : undefined;
+			index === messages.length - 1 && !goesOn && lastSent && !busy && !closed
+				? sendAgain
+				: undefined;
 		// After a press the app does the applying, and shows how that goes.
 		if (!askedId && isLost(message)) {
 			return (
@@ -771,7 +822,7 @@ export function AgentChat({
 						: (contact) => {
 								// The components page has no token.
 								if (token) {
-									posthog.capture("contact_picked", { agent: mochi });
+									posthog.capture("contact_picked", { agent: mochiNow });
 								}
 								send(pickMessage(contact), { turnPolicy: "queue" }).catch(
 									() => {},
@@ -834,10 +885,12 @@ export function AgentChat({
 			/>
 		));
 	/** It had begun to reply, so that same Mochi says how it ended. */
-	const endsInReply = replyTo(messages.length - 1, false) !== null;
+	const endsInReply = (pieces.at(-1) ?? []).some(
+		({ message }) => replyTo(messages.length - 1, false, message) !== null,
+	);
 
 	return (
-		<MochiAgentContext value={mochi}>
+		<MochiAgentContext value={mochiNow}>
 			<div
 				className="flex h-dvh"
 				style={
@@ -866,21 +919,27 @@ export function AgentChat({
 								aria-busy={busy}
 								className={cn(COLUMN, "gap-10")}
 							>
-								{greeting && (
-									<MessageScrollerItem>
-										<ChatRow from="mochi">
-											{name !== undefined && (
-												<ChatText from="mochi">
-													{MOCHI_GREETINGS[greeting](name ? ` ${name}` : "")}
-												</ChatText>
-											)}
-										</ChatRow>
-									</MessageScrollerItem>
-								)}
-								{rowsAt(0)}
+								<MochiAgentContext value={mochi}>
+									{greeting && (
+										<MessageScrollerItem>
+											<ChatRow from="mochi">
+												{name !== undefined && (
+													<ChatText from="mochi">
+														{MOCHI_GREETINGS[greeting](name ? ` ${name}` : "")}
+													</ChatText>
+												)}
+											</ChatRow>
+										</MessageScrollerItem>
+									)}
+									{rowsAt(0)}
+								</MochiAgentContext>
 								<AnimatePresence initial={false}>
 									{messages.map((message, index) => {
-										const others = rowsAt(index + 1);
+										const others = (
+											<MochiAgentContext value={mochiAfter(index + 1)}>
+												{rowsAt(index + 1)}
+											</MochiAgentContext>
+										);
 										if (
 											message.metadata?.imported ||
 											repeated.has(message.id)
@@ -899,7 +958,10 @@ export function AgentChat({
 												!notStarted &&
 												replyTo(index + 1, steps !== null || press.thinking);
 											return (
-												<Fragment key={message.id}>
+												<MochiAgentContext
+													key={message.id}
+													value={mochiAfter(index + 1)}
+												>
 													<MessageScrollerItem
 														// Sending scrolls the message to the top. The first
 														// one stays under the greeting it answers.
@@ -938,26 +1000,50 @@ export function AgentChat({
 															</MessageScrollerItem>
 														)}
 													{others}
-												</Fragment>
+												</MochiAgentContext>
 											);
 										}
-										const reply =
-											stepsAfterPress(index - 1) === null &&
-											replyTo(index, false);
+										const said = pieces[index].map((piece, at, all) => ({
+											...piece,
+											reply:
+												stepsAfterPress(index - 1) === null &&
+												replyTo(index, at < all.length - 1, piece.message),
+										}));
+										const begun = said.some(({ reply }) => reply);
 										return (
 											<Fragment key={message.id}>
-												{reply && (
-													<MessageScrollerItem>
-														<ChatRow
-															from="mochi"
-															thinking={isThinkingAt(index)}
-															waiting={waitingForTool}
+												{/* A row each, so what was said keeps its costume. */}
+												{said.map(({ mochi, reply }, at) => {
+													const isEnd = at === said.length - 1;
+													const thinking =
+														isEnd && begun && isThinkingAt(index);
+													const end =
+														isEnd && begun && message === last && ending;
+													if (!reply && !thinking && !end) return null;
+													return (
+														<MochiAgentContext
+															// They only ever get added to.
+															// biome-ignore lint/suspicious/noArrayIndexKey: see above
+															key={`${message.id}-${at}`}
+															value={mochi}
 														>
-															{reply}
-															{message === last && ending}
-														</ChatRow>
-													</MessageScrollerItem>
-												)}
+															<MessageScrollerItem>
+																<ChatRow
+																	from="mochi"
+																	thinking={thinking}
+																	waiting={waitingForTool}
+																>
+																	{reply || end ? (
+																		<>
+																			{reply}
+																			{end}
+																		</>
+																	) : null}
+																</ChatRow>
+															</MessageScrollerItem>
+														</MochiAgentContext>
+													);
+												})}
 												{others}
 											</Fragment>
 										);
@@ -1026,7 +1112,7 @@ export function AgentChat({
 								setDraft("");
 								if (token) {
 									posthog.capture("chat_message_sent", {
-										agent: mochi,
+										agent: mochiNow,
 										is_new_chat: chatId === undefined,
 									});
 								}

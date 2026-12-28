@@ -1,6 +1,10 @@
 import { getRouteApi } from "@tanstack/react-router";
 import { useState } from "react";
-import { interviewChat, referralChat } from "@/showcase/brief-chats";
+import {
+	interviewChat,
+	referralChat,
+	switchingChat,
+} from "@/showcase/brief-chats";
 import { Canvas } from "@/showcase/canvas";
 import { chat } from "@/showcase/chat";
 import { type Entry, EntryFrame, type Setting, settle } from "@/showcase/entry";
@@ -22,7 +26,12 @@ const page = getRouteApi("/components");
  */
 const HOME = [topLines, topMatches, yourApplications];
 const APPLYING = [sidePanel, [questions, resumeReview]];
-const SCREENS = [chat, [interviewChat, referralChat], morningBrief, fullPages];
+const SCREENS = [
+	chat,
+	[interviewChat, referralChat, switchingChat],
+	morningBrief,
+	fullPages,
+];
 const ENTRIES = [HOME, APPLYING, SCREENS].flat(2);
 
 export function ComponentsPage() {

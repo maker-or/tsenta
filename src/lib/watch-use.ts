@@ -38,6 +38,23 @@ function ourWords(text: string) {
 	return undefined;
 }
 
+/** Counts every chat as the one page `/agent` on heatmaps. PostHog collects only the exact
+ * addresses on its list, and each chat has its own. Its `before_send`. */
+export function oneChatPage<
+	E extends { event: string; properties: Record<string, unknown> } | null,
+>(sent: E): E {
+	const byAddress = sent?.properties.$heatmap_data;
+	if (sent?.event !== "$$heatmap" || !byAddress) return sent;
+	const pages: Record<string, unknown[]> = {};
+	for (const [address, points] of Object.entries(byAddress)) {
+		const page = /\/agent[?#]/.test(address)
+			? address.replace(/[?#].*$/, "")
+			: address;
+		pages[page] = [...(pages[page] ?? []), ...points];
+	}
+	return { ...sent, properties: { ...sent.properties, $heatmap_data: pages } };
+}
+
 export function maskText(text: string) {
 	const words = text.trim();
 	if (!words || OUR_WORDS.has(words.replace(/\s+/g, " "))) return text;

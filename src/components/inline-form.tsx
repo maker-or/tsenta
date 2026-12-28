@@ -1,5 +1,6 @@
 import { type ReactNode, useId, useRef, useState } from "react";
 import { OWN_HOVER } from "@/components/chat-row";
+import { PICK_MONTH_AND_YEAR } from "@/components/date-caption";
 import { Button } from "@/components/ui/button";
 import { CheckboxGroup, CheckboxItem } from "@/components/ui/checkbox-group";
 import {
@@ -89,6 +90,7 @@ export function DateInput({ field, id, value, onChange }: ControlProps) {
 		<DatePicker
 			id={id}
 			aria-label={field.label}
+			calendarProps={PICK_MONTH_AND_YEAR}
 			value={day ? new Date(year, month - 1, date) : undefined}
 			onValueChange={(next) =>
 				change(

@@ -168,13 +168,13 @@ function SessionGate({ children }: { children: ReactNode }) {
 
 	const mode = user?.mode;
 
-	// Covers both a fresh sign-in and a return visit with a kept session. Only our own
-	// id, never their email. Every event says which data it is about.
+	// Covers both a fresh sign-in and a return visit with a kept session. The email
+	// is only for telling people apart in PostHog. Every event says which data it is about.
 	useEffect(() => {
-		if (!userId || !mode) return;
-		posthog.identify(userId);
+		if (!userId || !email || !mode) return;
+		posthog.identify(userId, { email });
 		posthog.register({ mode });
-	}, [userId, mode, posthog]);
+	}, [userId, email, mode, posthog]);
 
 	const tourSeen = user?.tourSeen ?? true;
 	const session = useMemo<Session | null>(
