@@ -358,6 +358,9 @@ in `node_modules/eve/docs/` before changing it.
 - `agents/<name>/agent/instructions.ts` and `tools/mochi.ts` only pass on the shared set. To
   change how a Mochi behaves, edit its file in `agent-shared/mochis/`. It must start with
   "You are Mochi", or its traces lose their words.
+- `bun --bun run build` does not build the agents, but Vercel does. After changing them, run
+  `node ../../node_modules/eve/bin/eve.js build` in each `agents/<name>/`. Tracing may import
+  `mochis/instructions.ts` but never the tools: eve refuses `show_form` there.
 - `agent-shared/tools/*.ts` — one file per tool. A new one goes in `mochis/index.ts`, only for
   the Mochis that may use it. The user always comes from the session, never from the model's
   input. `show_form` waits for the person, so it must stay a top-level `const`.

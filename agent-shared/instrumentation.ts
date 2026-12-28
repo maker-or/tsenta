@@ -11,7 +11,7 @@ import {
 import type { MochiAgent } from "../src/lib/mochi-agents";
 import { getPostHogClient } from "../src/lib/posthog-server";
 import { messagesOf, replyOf } from "./ai-messages";
-import { mochiTold } from "./mochis";
+import { mochiTold } from "./mochis/instructions";
 
 type Scope = InstrumentationEvent<"model.call.started">["scope"];
 type ModelCall = {

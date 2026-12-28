@@ -3,7 +3,7 @@
 // for both again before every model call, so a switch counts within the same reply.
 import { defineDynamic, defineInstructions } from "eve/instructions";
 import { defineDynamic as defineDynamicTools } from "eve/tools";
-import { MOCHI_AGENTS, type MochiAgent } from "../../src/lib/mochi-agents";
+import type { MochiAgent } from "../../src/lib/mochi-agents";
 import { mochiNow } from "../mochi-now";
 import find_contact_email from "../tools/find_contact_email";
 import find_contacts from "../tools/find_contacts";
@@ -21,9 +21,7 @@ import read_mail from "../tools/read_mail";
 import save_note from "../tools/save_note";
 import show_form from "../tools/show_form";
 import switch_mochi from "../tools/switch_mochi";
-import connections from "./connections.md?raw";
-import general from "./general.md?raw";
-import interviews from "./interviews.md?raw";
+import { INSTRUCTIONS } from "./instructions";
 
 const everyone = {
 	get_applied_job,
@@ -36,44 +34,32 @@ const everyone = {
 	switch_mochi,
 };
 
-const MOCHIS = {
+const TOOLS = {
 	general: {
-		instructions: general,
-		tools: {
-			...everyone,
-			find_jobs,
-			list_quiet_applications,
-			offer_application,
-			show_form,
-		},
+		...everyone,
+		find_jobs,
+		list_quiet_applications,
+		offer_application,
+		show_form,
 	},
-	interviews: { instructions: interviews, tools: everyone },
+	interviews: everyone,
 	connections: {
-		instructions: connections,
-		tools: {
-			...everyone,
-			find_contact_email,
-			find_contacts,
-			get_first_name,
-			list_quiet_applications,
-			save_note,
-		},
+		...everyone,
+		find_contact_email,
+		find_contacts,
+		get_first_name,
+		list_quiet_applications,
+		save_note,
 	},
 };
-
-/** Which Mochi a model call was for, by the instructions it was given. */
-export const mochiTold = (instructions: string) =>
-	MOCHI_AGENTS.find((name) =>
-		instructions.includes(MOCHIS[name].instructions.trim()),
-	);
 
 /** `opened` is the Mochi the chat was opened with. */
 export const mochiInstructions = (opened: MochiAgent) =>
 	defineDynamic(() =>
 		defineInstructions({
-			content: MOCHIS[mochiNow.get() ?? opened].instructions,
+			content: INSTRUCTIONS[mochiNow.get() ?? opened],
 		}),
 	);
 
 export const mochiTools = (opened: MochiAgent) =>
-	defineDynamicTools(() => MOCHIS[mochiNow.get() ?? opened].tools);
+	defineDynamicTools(() => TOOLS[mochiNow.get() ?? opened]);
