@@ -77,6 +77,9 @@ function useMonthlyStats(sentIds: string | undefined) {
 }
 
 const DRAG_STEP_PX = 5;
+// A finger that lands on the month is usually scrolling the page. Only one that stays
+// still this long takes hold of it, and a month is further apart, since fingers wobble.
+const TOUCH = { holdMs: 300, slopPx: 8, stepPx: 12 };
 const WHEEL_STEP_THRESHOLD = 18;
 const SHOWN_ICON = { opacity: 1, scale: 1, filter: "blur(0px)" };
 const HIDDEN_ICON = { opacity: 0, scale: 0.6, filter: "blur(4px)" };
@@ -397,6 +400,8 @@ export function MonthlySummary({
 	);
 	const dragLastYRef = useRef(0);
 	const dragMovedRef = useRef(false);
+	/** A finger has hold of the month, so the page must not scroll. */
+	const heldRef = useRef(false);
 	const suppressClickRef = useRef(false);
 	const wheelAccumulatorRef = useRef(0);
 	const wheelResetTimerRef = useRef<number | null>(null);
@@ -419,41 +424,69 @@ export function MonthlySummary({
 	};
 
 	const handlePointerDown = (event: React.PointerEvent<HTMLButtonElement>) => {
-		if (event.button !== 0) return;
+		if (event.button !== 0 || !event.isPrimary) return;
 
-		suppressClickRef.current = false;
-		dragLastYRef.current = event.clientY;
-		dragMovedRef.current = false;
-		setIsDragging(true);
-
+		const { pointerId, clientX: startX, clientY: startY } = event;
+		const touch = event.pointerType === "touch";
+		const stepPx = touch ? TOUCH.stepPx : DRAG_STEP_PX;
 		const prevCursor = document.body.style.cursor;
 		const prevUserSelect = document.body.style.userSelect;
-		document.body.style.cursor = "ns-resize";
-		document.body.style.userSelect = "none";
+		let dragging = false;
+		let holdTimer: number | undefined;
+
+		suppressClickRef.current = false;
+		dragLastYRef.current = startY;
+		dragMovedRef.current = false;
+
+		const take = () => {
+			dragging = true;
+			setIsDragging(true);
+			document.body.style.cursor = "ns-resize";
+			document.body.style.userSelect = "none";
+			if (!touch) return;
+			heldRef.current = true;
+			// Letting go again is not a tap.
+			dragMovedRef.current = true;
+			// Android only: an iPhone has no way to do this from a page.
+			navigator.vibrate?.(10);
+		};
 
 		const handlePointerMove = (moveEvent: PointerEvent) => {
+			if (moveEvent.pointerId !== pointerId) return;
+			if (!dragging) {
+				const moved = Math.hypot(
+					moveEvent.clientX - startX,
+					moveEvent.clientY - startY,
+				);
+				if (moved > TOUCH.slopPx) cleanup();
+				else dragLastYRef.current = moveEvent.clientY;
+				return;
+			}
 			const deltaY = moveEvent.clientY - dragLastYRef.current;
 			if (Math.abs(deltaY) > 2) {
 				dragMovedRef.current = true;
 			}
 
-			const steps =
-				deltaY >= 0
-					? Math.floor(deltaY / DRAG_STEP_PX)
-					: Math.ceil(deltaY / DRAG_STEP_PX);
-
+			const steps = Math.trunc(deltaY / stepPx);
 			if (steps !== 0) {
 				const dir: 1 | -1 = steps > 0 ? -1 : 1;
-				dragLastYRef.current += steps * DRAG_STEP_PX;
+				dragLastYRef.current += steps * stepPx;
 				setScrollDir(dir);
 				setPosition((prev) => prev - steps);
 			}
 		};
 
+		const handlePointerEnd = (endEvent: PointerEvent) => {
+			if (endEvent.pointerId === pointerId) cleanup();
+		};
+
 		const cleanup = () => {
+			window.clearTimeout(holdTimer);
 			window.removeEventListener("pointermove", handlePointerMove);
-			window.removeEventListener("pointerup", cleanup);
-			window.removeEventListener("pointercancel", cleanup);
+			window.removeEventListener("pointerup", handlePointerEnd);
+			window.removeEventListener("pointercancel", handlePointerEnd);
+			if (!dragging) return;
+			heldRef.current = false;
 			document.body.style.cursor = prevCursor;
 			document.body.style.userSelect = prevUserSelect;
 			if (dragMovedRef.current) {
@@ -465,10 +498,22 @@ export function MonthlySummary({
 			setIsDragging(false);
 		};
 
+		if (touch) holdTimer = window.setTimeout(take, TOUCH.holdMs);
+		else take();
 		window.addEventListener("pointermove", handlePointerMove);
-		window.addEventListener("pointerup", cleanup);
-		window.addEventListener("pointercancel", cleanup);
+		window.addEventListener("pointerup", handlePointerEnd);
+		window.addEventListener("pointercancel", handlePointerEnd);
 	};
+
+	useEffect(() => {
+		if (!monthButton) return;
+		// Always listening: a phone decides on scrolling as soon as the finger lands.
+		const keepStill = (event: TouchEvent) => {
+			if (heldRef.current && event.cancelable) event.preventDefault();
+		};
+		monthButton.addEventListener("touchmove", keepStill, { passive: false });
+		return () => monthButton.removeEventListener("touchmove", keepStill);
+	}, [monthButton]);
 
 	useEffect(() => {
 		const el = monthButton;
@@ -569,6 +614,10 @@ export function MonthlySummary({
 				ref={setMonthButton}
 				type="button"
 				onPointerDown={handlePointerDown}
+				// Holding a finger down opens this on Android.
+				onContextMenu={(event) => {
+					if (heldRef.current) event.preventDefault();
+				}}
 				onClick={() => {
 					if (suppressClickRef.current) {
 						suppressClickRef.current = false;
@@ -592,12 +641,15 @@ export function MonthlySummary({
 						stepMonth(1);
 					}
 				}}
-				aria-label={`Selected month: ${current.month}. Drag up or down, or scroll, to switch months.`}
+				aria-label={`Selected month: ${current.month}. Drag up or down, or scroll, to switch months. On a touch screen, press and hold first.`}
 				title="Drag up or down to change month"
 				className={cn(
-					"group relative -mx-1.5 inline-flex touch-none cursor-ns-resize items-baseline gap-1 rounded-lg px-1.5 py-0.5 align-baseline text-foreground select-none transition-colors duration-80",
+					"group relative -mx-1.5 inline-flex touch-manipulation cursor-ns-resize items-baseline gap-1 rounded-lg px-1.5 py-0.5 align-baseline text-foreground select-none transition-[color,background-color,scale] duration-80 [-webkit-touch-callout:none]",
+					// The word under a finger goes away as the month changes, and a phone then never
+					// says that the finger was lifted. So the button is what gets touched.
+					"[&_*]:pointer-events-none",
 					"hover:bg-hover active:bg-active focus-visible:bg-hover focus-visible:outline-2 focus-visible:outline-[var(--focus-ring)]",
-					isDragging && "bg-hover",
+					isDragging && "bg-hover pointer-coarse:scale-105",
 				)}
 				style={{ fontVariationSettings: fontWeights.bold }}
 			>
