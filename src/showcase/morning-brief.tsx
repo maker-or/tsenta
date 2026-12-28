@@ -46,14 +46,14 @@ function WithBrief({
 		const timer = window.setTimeout(() => setState("ready"), 3_000);
 		return () => window.clearTimeout(timer);
 	}, [comes]);
-	const card = (onPhone: boolean, className?: string) =>
+	const card = (onPhone: boolean) =>
 		state === "none" ? null : state === "making" ? (
-			<BriefOnItsWay className={className} />
+			<BriefOnItsWay banner={onPhone} />
 		) : (
 			<BriefCard
 				opens={asked}
 				onOpened={() => setAsked(false)}
-				className={className}
+				banner={onPhone}
 				brief={{
 					id: "pretend",
 					day: "2025-12-23",
@@ -99,9 +99,11 @@ function WithBrief({
 				<SidebarInset className="bg-surface-1">
 					<div className="flex min-h-11 items-center px-6 pt-1.5 md:hidden">
 						<SidebarTrigger className="mr-1 -ml-3 size-11 [&_svg]:size-6!" />
-						{card(true, "w-28")}
 					</div>
 					<div className="mx-auto grid w-full max-w-[640px] gap-12 px-6 pt-10">
+						<div className="-mt-5 -mb-2 empty:hidden md:hidden">
+							{card(true)}
+						</div>
 						<div data-tour="summary">
 							<Summary />
 						</div>

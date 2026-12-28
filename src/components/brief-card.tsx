@@ -5,7 +5,12 @@ import {
 	useReducedMotion,
 } from "motion/react";
 import { useEffect, useRef, useState } from "react";
-import { BriefCover, BriefSheet, Digest } from "@/components/morning-brief";
+import {
+	BriefBanner,
+	BriefCover,
+	BriefSheet,
+	Digest,
+} from "@/components/morning-brief";
 import { Dialog, DialogTrigger } from "@/components/ui/dialog";
 import { useSidebar } from "@/components/ui/sidebar";
 import type { BriefAsk } from "@/lib/brief-ask";
@@ -42,6 +47,7 @@ export function BriefCard({
 	opens = false,
 	onOpened,
 	onAsk,
+	banner = false,
 	className,
 }: {
 	brief: Brief;
@@ -52,6 +58,8 @@ export function BriefCard({
 	opens?: boolean;
 	onOpened?: () => void;
 	onAsk: (ask: BriefAsk) => void;
+	/** The wide one, at the top of the page on a phone. */
+	banner?: boolean;
 	className?: string;
 }) {
 	const still = useReducedMotion() ?? false;
@@ -139,16 +147,18 @@ export function BriefCard({
 			>
 				<DialogTrigger
 					className={cn(
-						"block w-full cursor-pointer rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-[var(--fluid-accent)] focus-visible:ring-offset-2",
+						"block w-full cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[var(--fluid-accent)] focus-visible:ring-offset-2",
+						banner ? "rounded-3xl" : "rounded-xl",
 						away && "opacity-0",
 					)}
 				>
 					<motion.span
 						className="block"
-						whileHover={{ scale: 1.02 }}
+						whileHover={banner ? undefined : { scale: 1.02 }}
+						whileTap={banner ? { scale: 0.98 } : undefined}
 						transition={spring.moderate}
 					>
-						<BriefCover />
+						{banner ? <BriefBanner brief={brief} /> : <BriefCover />}
 					</motion.span>
 				</DialogTrigger>
 			</motion.span>
@@ -174,7 +184,13 @@ export function BriefCard({
 }
 
 /** Its place while it is being made, for someone who asked for it. */
-export function BriefOnItsWay({ className }: { className?: string }) {
+export function BriefOnItsWay({
+	banner,
+	className,
+}: {
+	banner?: boolean;
+	className?: string;
+}) {
 	return (
 		<output
 			className={cn(
@@ -182,7 +198,7 @@ export function BriefOnItsWay({ className }: { className?: string }) {
 				className,
 			)}
 		>
-			<BriefCover making />
+			{banner ? <BriefBanner /> : <BriefCover making />}
 		</output>
 	);
 }

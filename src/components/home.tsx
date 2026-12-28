@@ -81,13 +81,15 @@ export function Home({
 				<div className="flex min-h-11 items-center">
 					{/* On a phone the sidebar is a drawer, and this is the way in. */}
 					<SidebarTrigger className="mr-1 -ml-3 size-11 md:hidden [&_svg]:size-6!" />
-					{brief && <div className="md:hidden">{brief}</div>}
 					<div className="flex-1" />
 					{/* Beside the sidebar, which has it, this would say it twice. */}
 					{coins !== null && <CoinBadge count={coins} className="md:hidden" />}
 				</div>
 
 				<div className="mx-auto flex w-full max-w-[640px] flex-col gap-12 pt-[38px]">
+					{brief && (
+						<div className="-mt-5 -mb-2 empty:hidden md:hidden">{brief}</div>
+					)}
 					<div data-tour="summary">
 						<MonthlySummary
 							applications={applications}

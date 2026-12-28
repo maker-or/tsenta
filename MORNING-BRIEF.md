@@ -1,8 +1,10 @@
 # Morning brief
 
-A small copy of itself in the sidebar, above the coins (at the top of the dashboard on a
-phone): the blue art and the punched paper, with only "Brief" on it. Pressed, it grows into the brief, at 80% of
-the width (the whole screen on the components page only), and closing puts it back. Its timing is in `src/components/brief-card.tsx`. It
+A small copy of itself in the sidebar, above the coins: the blue art and the punched paper, with
+only "Brief" on it. A phone has no sidebar, so there it is a card of its own across the top of
+the dashboard, with the day and the first thing in it, never in the bar with the menu and the
+coins. Pressed, it grows into the brief, at 80% of
+the width (the whole screen on the components page only), and closing puts it back (on a phone it slides up over the whole screen). Its timing is in `src/components/brief-card.tsx`. It
 shows once a brief is ready, and stays until the next one comes, for three days at most. People don't know which feature to pick, so the brief opens
 the right one for today. It also helps them grow, with something worth reading.
 

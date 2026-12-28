@@ -102,15 +102,17 @@ export function BriefProvider({ children }: { children: ReactNode }) {
 }
 
 /** The latest brief in its place. Until there is one nothing shows, unless they asked. */
-export function LatestBrief({ className }: { className?: string }) {
+export function LatestBrief({ banner }: { banner?: boolean }) {
 	const askAgent = useAskAgent();
 	const { brief, state, opens, onOpened } = useLatestBrief();
-	if (state === "making") return <BriefOnItsWay className={className} />;
+	if (state === "making") return <BriefOnItsWay banner={banner} />;
+	// Its room is kept, so the page under it doesn’t jump.
+	if (brief === undefined && banner) return <div className="h-43" />;
 	if (!brief) return null;
 	return (
 		<BriefCard
 			key={brief.id}
-			className={className}
+			banner={banner}
 			brief={brief}
 			opens={opens}
 			onOpened={onOpened}

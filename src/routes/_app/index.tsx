@@ -16,7 +16,7 @@ function HomePage() {
 	const navigate = Route.useNavigate();
 	return (
 		<Home
-			brief={<LatestBrief className="w-28" />}
+			brief={<LatestBrief banner />}
 			tab={Route.useSearch().tab ?? null}
 			onTab={(tab) => navigate({ search: tab ? { tab } : {} })}
 			onAsk={useAskAgent()}

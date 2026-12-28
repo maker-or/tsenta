@@ -73,6 +73,76 @@ export function BriefCover({ making }: { making?: boolean }) {
 	);
 }
 
+/** The first thing in it, in one line: the reason to open it. */
+function firstLine({ prepare, search, quiet, reading }: BriefContent) {
+	if (prepare[0]) return PREPARE[prepare[0].kind].title(prepare[0].company);
+	if (search) return `Look at ${search.focus} jobs today`;
+	if (quiet[0]) return "Ask someone inside for a referral";
+	return reading[0]?.title;
+}
+
+/**
+ * The brief before it is opened, on a phone. It is the top of what slides up: the art
+ * with the day on it, and the punched paper under it. Without a brief it is on its way.
+ */
+export function BriefBanner({
+	brief,
+}: {
+	brief?: { day: string; content: BriefContent };
+}) {
+	const date = brief && new Date(`${brief.day}T12:00:00Z`);
+	const december = date?.getUTCMonth() === 11;
+	return (
+		<span className="relative block overflow-hidden rounded-3xl text-left">
+			{/* Cut away under the paper, or it shines through along the edges. */}
+			<span
+				className="absolute inset-x-0 top-0 h-22"
+				style={{
+					clipPath:
+						"polygon(0 0, 100% 0, 100% 74px, 96% 74px, 96% 100%, 4% 100%, 4% 74px, 0 74px)",
+					backgroundColor: "#1541c5",
+					backgroundImage: `linear-gradient(to right, #1541c5 10%, rgb(21 65 197 / 55%) 65%), url(${scribbles})`,
+					backgroundSize: "100% 100%, 150px auto",
+				}}
+			/>
+			<span className="relative flex h-14 items-center gap-1.5 px-5 text-base text-white">
+				{date && (
+					<>
+						{date.toLocaleDateString("en-US", {
+							weekday: "long",
+							month: "long",
+							day: "numeric",
+							timeZone: "UTC",
+						})}
+						{december && (
+							<img alt="" src={decemberTree} className="-mt-1 h-6 w-auto" />
+						)}
+					</>
+				)}
+			</span>
+			<span className="relative block min-h-29 px-5 pt-9 pb-5">
+				<span
+					className="absolute inset-0 rounded-t-[20px] bg-surface-5"
+					style={{
+						maskImage:
+							"radial-gradient(circle at 50% 16px, transparent 4.5px, black 5.5px)",
+						maskSize: "12.5% 100%",
+					}}
+				/>
+				<span className="relative block text-[28px] text-foreground leading-tight tracking-tight">
+					{brief ? "Brief" : "On its way…"}
+				</span>
+				{brief && (
+					<span className="relative mt-1 line-clamp-2 text-base text-muted-foreground leading-snug">
+						{firstLine(brief.content)}
+					</span>
+				)}
+			</span>
+			<span className="absolute inset-0 rounded-[inherit] border border-black/[0.08] dark:border-white/[0.1]" />
+		</span>
+	);
+}
+
 type Flight = {
 	/** From 0, the small brief in its place, to 1, the open one. */
 	flight: MotionValue<number>;
