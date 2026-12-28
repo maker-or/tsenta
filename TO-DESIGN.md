@@ -39,6 +39,7 @@ one of those in another place, and need no new design.
 | A status, or a fact about a job | Plain text, never in a pill, since our buttons are pills. Only things to do are buttons, and a status never stands beside a button that already says it: people pressed "Needs you" instead of Continue |
 | The buttons that end a step | The way out on the left, the main one last. Three on a phone or in the side panel: the main one gets a full line under the other two (`button-row.tsx`). Never let them wrap by themselves |
 | Something starts that costs coins, for several jobs at once | A notice with the price and Undo, for 6 seconds. Nothing starts before it is over |
+| Another model takes over in the chat | A quiet line above the reply with both names and marks: "Switching models" until it speaks, then "Switched models". Again when Claude is back (`model-handoff.tsx`) |
 | A form with questions still to answer | Those first, then "Check the rest" with the others |
 | An application needs them | The top lines on the home page say how many, and lead to Your applications. The chat never calls it out |
 

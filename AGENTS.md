@@ -332,7 +332,13 @@ Previews have no settings of their own: they build, but nobody can sign in to th
 ## Agent: eve
 
 The chat agents are three [eve](https://eve.dev) agents in `agents/<name>/agent/`, on the
-AI SDK, on `claude-haiku-5-5`, straight from Anthropic (`eve/models/anthropic`).
+AI SDK, on `claude-haiku-5-5`, straight from Anthropic. When Claude fails three times, stays
+silent for 20 seconds or is out of credit, `agent-shared/backup-model.ts` hands the same call
+to Nvidia's free Nemotron through Vercel's AI Gateway, for five minutes. It never does so for a
+refusal, or once words of the reply are on screen. The chat says so with `model-handoff.tsx`,
+from eve's own record of which model wrote each step (`src/lib/chat-models.ts`). The free model
+takes 5 requests a minute for everyone together, and Nvidia may keep what it is sent to improve
+its models. The morning brief has no backup.
 `eveTanStack()` in `vite.config.ts` serves each at `/eve/<name>/v1/*` with the app, and as
 its own service on Vercel. Never add a root `agent/` folder: eve would then ignore
 `agents/`. Restart the dev server after adding or moving an agent. Read the matching docs
@@ -391,8 +397,9 @@ in `node_modules/eve/docs/` before changing it.
   person's own brief (`briefContext`) and tells Mochi what to do, so Mochi starts at once.
 
 Server-only secrets for the agent, in `.env.local` and on Vercel:
-`ANTHROPIC_API_KEY` and `AGENT_SECRET` (the same value as in Convex). Never give
-them a `VITE_` prefix.
+`ANTHROPIC_API_KEY` and `AGENT_SECRET` (the same value as in Convex). The backup model needs
+`AI_GATEWAY_API_KEY` locally; on Vercel the project signs in to the gateway by itself. Never
+give them a `VITE_` prefix.
 
 The interface:
 

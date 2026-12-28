@@ -48,6 +48,7 @@ import {
 	type FormField,
 	formatAnswer,
 	isEmpty,
+	phoneKeyboard,
 	startingAnswer,
 } from "@/lib/inline-form";
 import { typeClass, useSizeContext } from "@/lib/size-context";
@@ -66,6 +67,7 @@ const TEXT_INPUTS = {
 	email: { type: "email", autoComplete: "email" },
 	phone: { type: "tel", autoComplete: "tel" },
 	link: { type: "url", autoComplete: "url" },
+	number: { autoComplete: "off" },
 } as const;
 
 /** "120000" as "120,000" while it is typed. */
@@ -218,6 +220,7 @@ function Control(props: ControlProps) {
 				<Input
 					id={id}
 					type="number"
+					inputMode={phoneKeyboard(field)}
 					min={field.min}
 					max={field.max}
 					step={field.step}
@@ -337,6 +340,7 @@ function Control(props: ControlProps) {
 				<Input
 					id={id}
 					{...TEXT_INPUTS[field.keyboard ?? component]}
+					inputMode={phoneKeyboard(field)}
 					placeholder={field.placeholder}
 					aria-invalid={invalid || undefined}
 					value={typeof value === "string" ? value : ""}

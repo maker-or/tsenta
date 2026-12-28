@@ -39,6 +39,10 @@ const WORKING = {
 		"Mochi has been quiet for 30 seconds, so we say it is still on it.",
 	],
 	writing: ["Writing", "The answer is appearing word by word."],
+	switching: [
+		"Switching models",
+		"Claude failed three times or stayed silent for 20 seconds, so a free Nvidia model takes over. It hasn’t said anything yet.",
+	],
 } satisfies Record<string, Named>;
 const ANSWERED = {
 	jobs: ["Jobs found", "Mochi found jobs, each with its own Apply button."],
@@ -50,9 +54,13 @@ const ANSWERED = {
 		"Long answer",
 		"A reply with headings, lists, a table and a link, to see how they all look.",
 	],
+	switched: [
+		"Answered by the backup",
+		"The Nvidia model answered, and five minutes later Claude took over again. Both changes stay in the chat.",
+	],
 	noCredit: [
 		"Our AI credit ran out",
-		"We ran out of money for the AI. It is our problem, and your coins are safe.",
+		"We ran out of money for the AI, and the backup didn’t answer either. It is our problem, and your coins are safe.",
 	],
 } satisfies Record<string, Named>;
 const ASKING = {
@@ -200,6 +208,38 @@ function openingOf(
 					{ mochi: [{ say: ANSWER.slice(0, 190) }], writing: true },
 				],
 				status: "busy",
+			};
+		case "switching":
+			return {
+				turns: [
+					...found,
+					{ person: compare },
+					{ mochi: [], writing: true, backup: true },
+				],
+				status: "busy",
+			};
+		case "switched":
+			return {
+				turns: [
+					...found,
+					{ person: compare },
+					{
+						mochi: [
+							{
+								say: "You match most of it. Four years of React and TypeScript is more than they ask for.",
+							},
+						],
+						backup: true,
+					},
+					{ person: "What should I change first?" },
+					{
+						mochi: [
+							{
+								say: "Start with your summary. They mention accessibility three times, and you say it once.",
+							},
+						],
+					},
+				],
 			};
 		case "answer":
 			return {

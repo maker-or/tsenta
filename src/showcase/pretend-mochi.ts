@@ -4,6 +4,7 @@ import { useSyncExternalStore } from "react";
 import type { ChatAgent } from "@/components/agent-chat";
 import type { JobMatch } from "@/components/dashboard-data";
 import { pressedJobId, pressMessage } from "@/lib/apply-press";
+import { BACKUP_MODEL } from "@/lib/chat-models";
 import type { FormField } from "@/lib/inline-form";
 import { TSENTA_SILENT } from "@/lib/unreachable";
 import { wait } from "@/showcase/pretend-backend";
@@ -25,7 +26,8 @@ export type Turn =
 	/** `hidden` is what a button in the brief sends along, and nobody sees. */
 	| { person: string; hidden?: string }
 	| { press: JobMatch }
-	| { mochi: Step[]; writing?: boolean };
+	/** `backup`: the other model answers this one. */
+	| { mochi: Step[]; writing?: boolean; backup?: boolean };
 
 type Chat = Pick<ChatAgent, "messages" | "status" | "error" | "view">;
 type Parts = EveMessage["parts"];
@@ -111,6 +113,41 @@ export function pretendMochi({
 				event("turn.settled", { outcome }),
 			] as unknown as Parameters<typeof foldEvents>[1]),
 		});
+	}
+	/** Which model writes a reply, the way eve records it. */
+	function writtenBy(modelId: string, messageId: string, done: boolean) {
+		const turnId = newId("turn");
+		const runId = newId("run");
+		const event = (type: string, data: object) => ({
+			type,
+			data,
+			meta: {
+				position: { line: line++, index: 0 },
+				at: new Date().toISOString(),
+				endOfLine: true,
+			},
+		});
+		set({
+			view: foldEvents(chat.view, [
+				event("turn.started", {
+					turnId,
+					cause: { type: "delivery" },
+					follows: null,
+				}),
+				event("model.requested", { runId, owner: { turnId } }),
+				event("model.started", { runId, modelId, attempt: 0 }),
+				...(done
+					? [event("turn.settled", { turnId, outcome: "completed" })]
+					: []),
+			] as unknown as Parameters<typeof foldEvents>[1]),
+		});
+		change(messageId, (message) => ({
+			...message,
+			parts: message.parts.map(
+				(part) => ({ ...part, stepIndex: 0 }) as typeof part,
+			),
+			metadata: { ...message.metadata, turnId },
+		}));
 	}
 	const open = (kind: "question" | "budget") =>
 		record("interaction.opened", {
@@ -212,6 +249,11 @@ export function pretendMochi({
 					}
 				}
 			});
+			writtenBy(
+				turn.backup ? BACKUP_MODEL : "anthropic/claude-haiku-5.5",
+				id,
+				!turn.writing,
+			);
 		}
 	}
 	if (stopped) endTurn("cancelled");

@@ -40,7 +40,7 @@ export type FormField = {
 	/** date: ask for a time too. */
 	withTime?: boolean;
 	/** text: which keyboard a phone shows. Any text is still an answer. */
-	keyboard?: "email" | "phone" | "link";
+	keyboard?: "email" | "phone" | "link" | "number";
 };
 
 export type FormAnswer = string | string[] | number | boolean;
@@ -64,6 +64,26 @@ export const anySalary = {
 	hint: "Say the currency too.",
 	placeholder: "e.g. $120,000 or 12 LPA",
 } as const;
+
+/** Which keyboard a phone opens for a typed answer (`inputmode`). None: the usual one. */
+export function phoneKeyboard({ component, keyboard, whole, min }: FormField) {
+	switch (component === "text" ? keyboard : component) {
+		case "email":
+			return "email";
+		case "phone":
+			return "tel";
+		case "link":
+			return "url";
+		case "number":
+		case "money":
+		case "slider":
+			// The number pad has no minus on an iPhone.
+			if (min !== undefined && min < 0) return undefined;
+			return whole ? "numeric" : "decimal";
+		default:
+			return undefined;
+	}
+}
 
 /** The id of the answer that leaves the form unfilled. */
 export const SKIP_FORM = "skip";

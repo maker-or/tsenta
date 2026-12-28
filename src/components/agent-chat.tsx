@@ -41,6 +41,7 @@ import { MessageActions } from "@/components/message-actions";
 import { MochiAgentContext, MochiPicture } from "@/components/mochi-picture";
 import { MochiScene } from "@/components/mochi-scene";
 import { MochiThinking } from "@/components/mochi-thinking";
+import { ModelHandoff } from "@/components/model-handoff";
 import { OutreachCard, type OutreachNote } from "@/components/outreach-note";
 import {
 	QuestionSteps,
@@ -66,6 +67,7 @@ import {
 import { useKeyboardHeight } from "@/hooks/use-keyboard-height";
 import { pressedJobId, pressMessage, similarJobs } from "@/lib/apply-press";
 import { askedFromBrief } from "@/lib/brief-ask";
+import { type ChatModel, modelsIn } from "@/lib/chat-models";
 import { pickedContactId, pickMessage } from "@/lib/contact-pick";
 import { type FormField, readAnswers, SKIP_FORM } from "@/lib/inline-form";
 import { isMochiAgent, type MochiAgent } from "@/lib/mochi-agents";
@@ -139,23 +141,46 @@ function switchedTo(part: EveMessage["parts"][number]) {
 	return isMochiAgent(now) ? now : null;
 }
 
-/** What one Mochi says in a reply. */
-type Piece = { mochi: MochiAgent; message: EveMessage };
+/** What one Mochi says in a reply, with one model. */
+type Piece = { mochi: MochiAgent; model: ChatModel; message: EveMessage };
 
-/** A reply, cut where another Mochi took over. `mochi` is who begins it. */
-function piecesOf(message: EveMessage, mochi: MochiAgent): Piece[] {
+/**
+ * A reply, cut where another Mochi or another model took over. `mochi` and `model` are
+ * who begin it, and `steps` which model wrote each step.
+ */
+function piecesOf(
+	message: EveMessage,
+	mochi: MochiAgent,
+	model: ChatModel,
+	steps: Map<number, ChatModel>,
+): Piece[] {
 	const pieces: Piece[] = [];
 	let from = 0;
 	message.parts.forEach((part, index) => {
+		const step = "stepIndex" in part ? part.stepIndex : undefined;
+		const writer = (step !== undefined && steps.get(step)) || model;
+		if (writer !== model) {
+			// Nothing said yet: the whole reply is the other model's.
+			if (index > from) {
+				const parts = message.parts.slice(from, index);
+				pieces.push({ mochi, model, message: { ...message, parts } });
+			}
+			model = writer;
+			from = index;
+		}
 		const next = switchedTo(part);
 		if (!next || next === mochi) return;
 		const parts = message.parts.slice(from, index);
-		pieces.push({ mochi, message: { ...message, parts } });
+		pieces.push({ mochi, model, message: { ...message, parts } });
 		mochi = next;
 		from = index + 1;
 	});
 	const parts = from ? message.parts.slice(from) : message.parts;
-	pieces.push({ mochi, message: from ? { ...message, parts } : message });
+	pieces.push({
+		mochi,
+		model,
+		message: from ? { ...message, parts } : message,
+	});
 	return pieces;
 }
 
@@ -600,12 +625,21 @@ export function AgentChat({
 
 	const pieces = useMemo(() => {
 		let now = mochi;
+		let model: ChatModel = "claude";
 		return messages.map((message) => {
-			const said = piecesOf(message, now);
+			const said = piecesOf(
+				message,
+				now,
+				model,
+				message.role === "assistant"
+					? modelsIn(agent.view, message.metadata?.turnId).steps
+					: new Map(),
+			);
 			now = said[said.length - 1].mochi;
+			model = said[said.length - 1].model;
 			return said;
 		});
-	}, [messages, mochi]);
+	}, [messages, mochi, agent.view]);
 	/** Who is talking after this many messages. */
 	const mochiAfter = (count: number) =>
 		pieces[count - 1]?.at(-1)?.mochi ?? mochi;
@@ -652,9 +686,27 @@ export function AgentChat({
 	const closed = overLimit || unavailable;
 	const last = messages.at(-1);
 	const working = busy && !overLimit && !asking;
+
 	const replying =
 		last?.role === "assistant" &&
 		(sectionsOf(last).length > 0 || jobsOf(last).length > 0 || isLost(last));
+	/** The model that takes over with this piece of a reply, if one does. */
+	const takesOver = (index: number, at = 0) => {
+		const before =
+			pieces[index]?.[at - 1] ?? pieces.slice(0, index).at(-1)?.at(-1);
+		const model = pieces[index]?.[at]?.model;
+		return model && model !== (before?.model ?? "claude") ? model : null;
+	};
+	// Known before it has said a word.
+	const answering = working
+		? modelsIn(agent.view, turns(agent.view).at(-1)?.turnId).latest
+		: undefined;
+	const takingOver =
+		answering && answering !== (pieces.at(-1)?.at(-1)?.model ?? "claude")
+			? answering
+			: working && last?.role === "assistant" && !replying
+				? takesOver(messages.length - 1, (pieces.at(-1)?.length ?? 1) - 1)
+				: null;
 	// The chat's own record of the greeting, there from the first reply on.
 	const recorded = messages.find((message) => message.metadata?.imported);
 	const recordedId = recorded?.metadata?.historyId;
@@ -986,6 +1038,13 @@ export function AgentChat({
 													</MessageScrollerItem>
 													{/* One reply from start to end: Mochi's words, then every
 												    step of the application. */}
+													{reply && takesOver(index + 1) && (
+														<MessageScrollerItem>
+															<ModelHandoff
+																to={takesOver(index + 1) as ChatModel}
+															/>
+														</MessageScrollerItem>
+													)}
 													{press &&
 														(reply || steps || press.thinking || writing) && (
 															<MessageScrollerItem>
@@ -1028,6 +1087,7 @@ export function AgentChat({
 													const end =
 														isEnd && begun && message === last && ending;
 													if (!reply && !thinking && !end) return null;
+													const newModel = takesOver(index, at);
 													return (
 														<MochiAgentContext
 															// They only ever get added to.
@@ -1035,6 +1095,14 @@ export function AgentChat({
 															key={`${message.id}-${at}`}
 															value={mochi}
 														>
+															{newModel && (
+																<MessageScrollerItem>
+																	<ModelHandoff
+																		to={newModel}
+																		pending={!reply}
+																	/>
+																</MessageScrollerItem>
+															)}
 															<MessageScrollerItem>
 																<ChatRow
 																	from="mochi"
@@ -1057,6 +1125,11 @@ export function AgentChat({
 										);
 									})}
 								</AnimatePresence>
+								{takingOver && (
+									<MessageScrollerItem>
+										<ModelHandoff to={takingOver} pending />
+									</MessageScrollerItem>
+								)}
 								{working && !replying && !pressIsLast && !replyIsToPress && (
 									<MessageScrollerItem>
 										<ChatRow from="mochi" thinking waiting={waitingForTool} />

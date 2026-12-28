@@ -84,10 +84,28 @@ function betterControl(id: string, label: string, value: string) {
  * could refuse an answer the employer takes, like "N/A". A question in a whole sentence
  * may want words, and the keyboard for links has no space bar.
  */
-function keyboardFor(kind: string, label: string): FormField["keyboard"] {
+function keyboardFor(
+	kind: string,
+	id: string,
+	label: string,
+	value: string,
+): FormField["keyboard"] {
 	if (/email/.test(kind)) return "email";
 	if (/phone|^tel$/.test(kind)) return "phone";
 	if (/\burl\b|link|website/.test(kind)) return "link";
+	// A salary is only a number once the currency is known: the number pad has no letters.
+	if (
+		/\b(salary|ctc|compensation)\b/i.test(label) &&
+		!/\b(why|reason|range|currency|explain|describe|breakdown)\b|^(are|is|do|does|would|will|can)\b/i.test(
+			label,
+		) &&
+		(value
+			? /^\d+(\.\d+)?$/.test(value)
+			: /amount/i.test(id) ||
+				/[$€£₹]|\b(usd|inr|eur|gbp|lpa|lakhs?|lacs?)\b/i.test(label))
+	) {
+		return "number";
+	}
 	if (label.length > 40 || label.includes("?")) return undefined;
 	if (/\be-?mail\b/i.test(label)) return "email";
 	if (/\b(phone|mobile|telephone)( number)?\W*$/i.test(label)) return "phone";
@@ -226,7 +244,9 @@ export function readForm(review: Raw) {
 		}
 		const numeric = control.component === "number";
 		const keyboard =
-			control.component === "text" ? keyboardFor(kind, question) : undefined;
+			control.component === "text"
+				? keyboardFor(kind, id, question, asText(raw.value) ?? "")
+				: undefined;
 		const labelOf = (value: unknown) =>
 			options.find((option) => option.value === asText(value))?.label;
 		let initial: FormAnswer | undefined;

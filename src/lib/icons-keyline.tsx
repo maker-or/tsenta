@@ -43,6 +43,7 @@ import { Globe as GlobeIcon } from "@/components/icons/duotone/globe";
 import { CircleUser as CircleUserIcon } from "@/components/icons/duotone/circle-user";
 import { Image as ImageIcon } from "@/components/icons/duotone/image";
 import { Link as LinkIcon } from "@/components/icons/duotone/link";
+import { ArrowLeftRight as SwapDrawing } from "@/components/icons/duotone/arrow-left-right";
 import { LinkedIn as LinkedInDrawing } from "@/components/icons/duotone/linkedin";
 import { Check as CheckIcon } from "@/components/icons/duotone/check";
 import { RotateCcw as RotateCcwIcon } from "@/components/icons/duotone/rotate-ccw";
@@ -89,8 +90,9 @@ function keyline(Drawing: Drawing): IconComponent {
 	};
 }
 
-/** Fluid has no slot for it, so it is imported by name. */
+/** Fluid has no slot for these, so they are imported by name. */
 export const LinkedInIcon = keyline(LinkedInDrawing);
+export const SwapIcon = keyline(SwapDrawing);
 
 export const keylineIcons: Record<
 	Exclude<IconName, "rectangle-horizontal">,

@@ -23,6 +23,7 @@ import {
 	type FormAnswers,
 	type FormField,
 	isEmpty,
+	phoneKeyboard,
 } from "@/lib/inline-form";
 import { keep, readKept } from "@/lib/kept";
 import { useShape } from "@/lib/shape-context";
@@ -398,17 +399,27 @@ export function QuestionSteps({
 					onNext={() => goOn(given)}
 				/>
 			) : (
-				<AskUserQuestions
-					// The cursor is cut in half at the very edge of the text field. The
-					// numbers are keys to press, which a phone doesn't have.
-					className="[&_textarea]:px-1.5! max-md:[&_[data-fluid-hover-index]>span>span[aria-hidden]:first-child]:text-transparent!"
-					questions={questions}
-					currentIndex={index}
-					onCurrentIndexChange={setIndex}
-					answers={given}
-					onAnswersChange={(all) => setGiven(onlyLatest(fields, given, all))}
-					onComplete={(all) => finish(onlyLatest(fields, given, all))}
-				/>
+				<div
+					// The card has no setting for which keyboard a phone opens.
+					onFocusCapture={({ target }) => {
+						if (field && target instanceof HTMLTextAreaElement) {
+							target.inputMode =
+								(rowsOf(field).length === 0 && phoneKeyboard(field)) || "";
+						}
+					}}
+				>
+					<AskUserQuestions
+						// The cursor is cut in half at the very edge of the text field. The
+						// numbers are keys to press, which a phone doesn't have.
+						className="[&_textarea]:px-1.5! max-md:[&_[data-fluid-hover-index]>span>span[aria-hidden]:first-child]:text-transparent!"
+						questions={questions}
+						currentIndex={index}
+						onCurrentIndexChange={setIndex}
+						answers={given}
+						onAnswersChange={(all) => setGiven(onlyLatest(fields, given, all))}
+						onComplete={(all) => finish(onlyLatest(fields, given, all))}
+					/>
+				</div>
 			)}
 			<Button
 				variant="ghost"
