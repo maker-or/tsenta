@@ -4,6 +4,7 @@ import type { FunctionReturnType } from "convex/server";
 import { type ReactNode, useCallback, useEffect, useId, useState } from "react";
 import { AddOnTsenta, AddResume } from "@/components/add-on-tsenta";
 import { useAskAgent } from "@/components/agent-prompt";
+import { ButtonRow } from "@/components/button-row";
 import { ChatText, OWN_HOVER } from "@/components/chat-row";
 import type { JobMatch } from "@/components/dashboard-data";
 import { InlineForm } from "@/components/inline-form";
@@ -468,14 +469,8 @@ function ChangeResume({
 					away.
 				</Note>
 			)}
-			<div className="flex flex-wrap justify-end gap-2">
-				<Button
-					type="button"
-					variant="ghost"
-					className="mr-auto"
-					disabled={busy}
-					onClick={onBack}
-				>
+			<ButtonRow three>
+				<Button type="button" variant="ghost" disabled={busy} onClick={onBack}>
 					Back
 				</Button>
 				<Button
@@ -494,7 +489,7 @@ function ChangeResume({
 				>
 					Make changes
 				</Button>
-			</div>
+			</ButtonRow>
 		</form>
 	);
 }
@@ -613,10 +608,10 @@ export function ResumeReview({
 						}
 					/>
 				) : (
-					<div className="flex flex-wrap justify-end gap-2">
+					<ButtonRow three>
 						<Button
 							variant="ghost"
-							className={cn(OWN_HOVER, "mr-auto")}
+							className={OWN_HOVER}
 							loading={doing === "skip"}
 							disabled={doing !== null}
 							onClick={() => skip(applicationId)}
@@ -647,11 +642,36 @@ export function ResumeReview({
 						>
 							{approvingSends === "no" ? "Approve" : "Approve and send"}
 						</Button>
-					</div>
+					</ButtonRow>
 				)}
 			</div>
 		</div>
 	);
+}
+
+/** Only makes sense right after the question before it. */
+const FOLLOWS_UP = /^(if\b|please (explain|specify|elaborate|describe))/i;
+
+type FormQuestion = FunctionReturnType<
+	typeof api.applications.form
+>["fields"][number];
+
+/**
+ * The questions still to answer, then the rest, each in the employer's order. A follow-up
+ * stays with the question it belongs to. `open` is how many come first.
+ */
+function openFirst(fields: FormQuestion[]) {
+	const groups: FormQuestion[][] = [];
+	for (const field of fields) {
+		const last = groups.at(-1);
+		if (last && FOLLOWS_UP.test(field.label)) last.push(field);
+		else groups.push([field]);
+	}
+	const isOpen = (group: FormQuestion[]) =>
+		group.some((field) => !field.optional && field.initial === undefined);
+	const first = groups.filter(isOpen).flat();
+	const rest = groups.filter((group) => !isOpen(group)).flat();
+	return { fields: [...first, ...rest], open: first.length };
 }
 
 /** The filled form, every answer editable, and the last Apply. */
@@ -690,11 +710,25 @@ export function FormReview({
 			</>
 		);
 	}
-	const { fields, fixed, blocked, seen } = data;
+	const { fixed, blocked, seen } = data;
+	// In the chat they were already asked, so the form keeps its own order there.
+	const { fields, open } = inPanel
+		? { fields: data.fields, open: 0 }
+		: openFirst(data.fields);
 	const draft = applications.drafts[applicationId];
 	const unanswered = fields.filter(
 		(field) => !field.optional && field.initial === undefined,
 	).length;
+	const answered = fixed.length > 0 && (
+		<dl className={cn("flex flex-col gap-3", typeClass("body", size))}>
+			{fixed.map(({ label, value }) => (
+				<div key={label}>
+					<dt className="text-muted-foreground">{label}</dt>
+					<dd className="whitespace-pre-wrap break-words">{value}</dd>
+				</div>
+			))}
+		</dl>
+	);
 	return (
 		<div className="flex flex-col gap-5">
 			<Note>
@@ -707,16 +741,7 @@ export function FormReview({
 							: "The form asked nothing beyond your profile."}{" "}
 				{inPanel ? "Send" : "Apply"} sends it to {job.companyName}.
 			</Note>
-			{fixed.length > 0 && (
-				<dl className={cn("flex flex-col gap-3", typeClass("body", size))}>
-					{fixed.map(({ label, value }) => (
-						<div key={label}>
-							<dt className="text-muted-foreground">{label}</dt>
-							<dd className="whitespace-pre-wrap break-words">{value}</dd>
-						</div>
-					))}
-				</dl>
-			)}
+			{(open === 0 || blocked.length > 0) && answered}
 			{blocked.length > 0 ? (
 				<AddOnTsenta
 					items={blocked}
@@ -745,6 +770,27 @@ export function FormReview({
 						]),
 					)}
 					pinned={inPanel}
+					divider={
+						open > 0 && (open < fields.length || fixed.length > 0)
+							? {
+									before: open,
+									content: (
+										<div className="flex flex-col gap-5 border-t border-border pt-5">
+											<h4
+												className={cn(
+													typeClass("subtitle", size),
+													"text-foreground",
+												)}
+												style={{ fontVariationSettings: fontWeights.semibold }}
+											>
+												Check the rest
+											</h4>
+											{answered}
+										</div>
+									),
+								}
+							: undefined
+					}
 					onChange={(answers) => applications.setDraft(applicationId, answers)}
 					sending={doing !== null}
 					submitting={doing === "yes"}

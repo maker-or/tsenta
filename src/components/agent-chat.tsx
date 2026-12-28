@@ -568,6 +568,14 @@ export function AgentChat({
 		auth: { bearer: async () => token },
 		initialSession: chatId ? { sessionId: chatId, streamIndex: 0 } : undefined,
 		resume: chatId !== undefined,
+		// So Mochi knows what day and time it is for them.
+		prepareSend: (turn) => ({
+			...turn,
+			clientContext: {
+				...(typeof turn.clientContext === "object" && turn.clientContext),
+				zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+			},
+		}),
 		fetch: reopened ? (fetchExisting as typeof fetch) : undefined,
 		onSessionChange: (session) => {
 			const id = session?.sessionId;

@@ -154,6 +154,18 @@ export function mailbox(now: number) {
 			hoursAgo: 70,
 			body: "Hi Sam,\n\nThank you for applying for UI Engineer. We will not be moving forward this time.\n\nTallow & Reed",
 		},
+		// Too old for the brief: they may have sent it by now.
+		{
+			id: "sandbox-mail-details",
+			company: "Quillmark",
+			from: "talent@quillmark.example.com",
+			fromName: "Quillmark Talent",
+			subject: "Please fill in your details",
+			category: "RECRUITER_MESSAGE",
+			needsReply: true,
+			hoursAgo: 5 * 24,
+			body: "Hi Sam,\n\nThanks for your interest in Quillmark. Please reply with your notice period and the city you live in, so we can take the next step.\n\nQuillmark Talent",
+		},
 		{
 			id: "sandbox-mail-receipt",
 			company: "Fernway Maps",

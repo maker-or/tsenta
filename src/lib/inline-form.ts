@@ -39,6 +39,8 @@ export type FormField = {
 	whole?: boolean;
 	/** date: ask for a time too. */
 	withTime?: boolean;
+	/** text: which keyboard a phone shows. Any text is still an answer. */
+	keyboard?: "email" | "phone" | "link";
 };
 
 export type FormAnswer = string | string[] | number | boolean;
@@ -109,6 +111,12 @@ function numberProblem({ min, max, unit, whole }: FormField, value: number) {
 		return `Enter ${max.toLocaleString("en-US")} or less.`;
 	}
 }
+
+/** "linkedin.com/in/sam" with the https:// that forms want. Other words stay as typed. */
+export const withHttps = (text: string) =>
+	/^[a-z\d-]+(\.[a-z\d-]+)*\.[a-z]{2,}([/?#]\S*)?$/i.test(text.trim())
+		? `https://${text.trim()}`
+		: text;
 
 /** What is wrong with an answer, in words for the person. */
 export function answerProblem(

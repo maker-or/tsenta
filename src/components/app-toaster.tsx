@@ -133,6 +133,43 @@ export function showUndoToast(
 	);
 }
 
+const APPLYING_TOAST_ID = "applying";
+
+/**
+ * Waits before starting something that costs, with a way back. Returns a function that
+ * starts it at once. It starts by the clock, not when the toast closes: swiping it away
+ * isn't taking it back.
+ */
+export function startUnlessUndone(
+	message: string,
+	start: () => void,
+	onUndo: () => void,
+) {
+	let waiting = true;
+	function finish(then: () => void) {
+		if (!waiting) return;
+		waiting = false;
+		window.clearTimeout(timer);
+		toast.dismiss(APPLYING_TOAST_ID);
+		then();
+	}
+	const timer = window.setTimeout(
+		() => finish(start),
+		REFRESH_TOAST_DURATION_MS,
+	);
+	toast.custom(
+		() => (
+			<UndoToast
+				message={message}
+				action="Undo"
+				onUndo={() => finish(onUndo)}
+			/>
+		),
+		{ id: APPLYING_TOAST_ID, duration: Number.POSITIVE_INFINITY },
+	);
+	return () => finish(start);
+}
+
 /** Tell the user fresh data arrived. `loadedAt` is when it did. */
 export function showRefreshToast(loadedAt: number) {
 	toast.custom(
@@ -151,7 +188,8 @@ export function AppToaster() {
 			offset={{ top: "calc(16px + env(safe-area-inset-top, 0px))" }}
 			mobileOffset={{ top: "calc(12px + env(safe-area-inset-top, 0px))" }}
 			swipeDirections={["top"]}
-			toastOptions={{ style: { width: "100%" } }}
+			// A class, so Sonner's narrower width on phones still wins.
+			toastOptions={{ className: "w-full" }}
 			style={{ "--width": `${TOAST_WIDTH_PX}px` } as CSSProperties}
 		/>
 	);

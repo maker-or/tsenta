@@ -70,8 +70,9 @@ export function AddOnTsenta({
 				>
 					I’ve added it
 				</Button>
-				{children}
 			</div>
+			{/* The way out, on a line of its own. Its words line up with the text above. */}
+			{children && <div className="-mt-1 -ml-3 flex">{children}</div>}
 		</div>
 	);
 }

@@ -3,7 +3,7 @@
 A small copy of itself in the sidebar, above the coins (at the top of the dashboard on a
 phone): the blue art and the punched paper, with only "Brief" on it. Pressed, it grows into the brief, at 80% of
 the width (the whole screen on the components page only), and closing puts it back. Its timing is in `src/components/brief-card.tsx`. It
-shows once a brief is ready, and stays until the next one comes. People don't know which feature to pick, so the brief opens
+shows once a brief is ready, and stays until the next one comes, for three days at most. People don't know which feature to pick, so the brief opens
 the right one for today. It also helps them grow, with something worth reading.
 
 The logo in the sidebar opens a menu that starts today's brief, whatever the time, or opens the
@@ -18,7 +18,9 @@ They look alike on purpose: the same size of title, the same buttons. A part wit
 nothing in it is left out.
 
 1. **Get ready for what's next.** At most two interviews, assessments, offers, reminders
-   or messages that need a reply, from the mail in their Tsenta inbox. Never worked out from
+   or messages that need a reply, from the mail of the past three days in their Tsenta inbox. Older mail
+   isn't brought up again: they may have dealt with it, and we can't see that. Only an interview
+   in the next three days may come from an older mail. Never worked out from
    the stage of an application.
 2. **Where to look today.** One job title, a reason, and how many jobs were posted this
    week for up to three related titles. The chart is left out when there are too few.

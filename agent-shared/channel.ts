@@ -4,6 +4,7 @@ import { type AuthFn, extractBearerToken } from "eve/channels/auth";
 import { defaultEveAuth, eveChannel } from "eve/channels/eve";
 import { api } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
+import { spokenTime } from "../convex/lib/brief";
 import { pressedJobId } from "../src/lib/apply-press";
 import { askedFromBrief } from "../src/lib/brief-ask";
 import { pickedContactId } from "../src/lib/contact-pick";
@@ -44,6 +45,22 @@ function shownGreeting(context: unknown) {
 	return isGreetingId(id) ? id : undefined;
 }
 
+/** The date and time where they are. The browser only says which time zone. */
+function clock(context: unknown) {
+	const zone =
+		context && typeof context === "object" && "zone" in context
+			? context.zone
+			: undefined;
+	if (typeof zone === "string") {
+		try {
+			return `From the app: where they are, it is ${spokenTime(Date.now(), zone)}.`;
+		} catch {
+			// Not a real time zone.
+		}
+	}
+	return `From the app: it is ${spokenTime(Date.now(), "UTC")} in UTC. Their own time zone isn't known.`;
+}
+
 const PRESSED_APPLY =
 	"From the app: they pressed the Apply button for the job in this message, and the app is now working on it. The button and the job are already on their screen, so use no tools and don't mention the button. Say in one short sentence that you are on it, and that they will check everything before it is sent. It has not been sent yet.";
 
@@ -80,14 +97,18 @@ export default eveChannel({
 		const auth = defaultEveAuth(ctx);
 		const greeting = shownGreeting(ctx.eve.clientContext);
 		// Nothing else a browser sends as context reaches the model. The words are
-		// our own: the browser only says which greeting, and which button was pressed.
+		// our own: the browser only says which greeting, which time zone, and which
+		// button was pressed.
 		return {
 			auth,
-			clientContext: pressedJobId(message)
-				? [PRESSED_APPLY]
-				: pickedContactId(message)
-					? [PICKED_CONTACT]
-					: await briefContext(message, auth?.principalId),
+			clientContext: [
+				clock(ctx.eve.clientContext),
+				...(pressedJobId(message)
+					? [PRESSED_APPLY]
+					: pickedContactId(message)
+						? [PICKED_CONTACT]
+						: await briefContext(message, auth?.principalId)),
+			],
 			history: greeting && [
 				{
 					id: greeting,

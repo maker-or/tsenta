@@ -2,6 +2,9 @@ import { type Infer, v } from "convex/values";
 
 /** Never more nudges than this in one day. */
 export const MAX_NUDGES = 3;
+/** Mail older than this isn't brought up again: they may have dealt with it, and we
+ * can't see that. An interview may come from older mail, if it is this close. */
+export const RECENT_DAYS = 3;
 export const QUIET_DAYS = 10;
 /** After this long, asking for a referral to the same opening is too late. */
 export const TOO_LATE_DAYS = 60;
@@ -88,6 +91,14 @@ export function localTime(now: number, zone: string) {
 		minutes: Number(parts.hour) * 60 + Number(parts.minute),
 	};
 }
+
+/** "Monday, December 28, 2026 at 8:00 AM", for a model to read. */
+export const spokenTime = (now: number, zone: string) =>
+	new Intl.DateTimeFormat("en-US", {
+		timeZone: zone,
+		dateStyle: "full",
+		timeStyle: "short",
+	}).format(now);
 
 export const BRIEF_MINUTES = 8 * 60;
 

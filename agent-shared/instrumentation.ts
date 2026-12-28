@@ -27,9 +27,9 @@ type ModelCall = {
  * publish it there and raise its number here.
  */
 const PROMPT_VERSIONS: Record<MochiAgent, number> = {
-	general: 2,
-	interviews: 2,
-	connections: 2,
+	general: 3,
+	interviews: 3,
+	connections: 3,
 };
 
 /** A model call starts and settles in the same process, so this stays in memory. */

@@ -10,6 +10,7 @@ import {
 	LPA,
 	readAnswers,
 	salaryField,
+	withHttps,
 } from "../../src/lib/inline-form";
 import { asRecords, asString, asText } from "./parse";
 
@@ -76,6 +77,22 @@ function betterControl(id: string, label: string, value: string) {
 		};
 	}
 	return null;
+}
+
+/**
+ * What a text field is for, so a phone shows the right keyboard. Only that: a check here
+ * could refuse an answer the employer takes, like "N/A". A question in a whole sentence
+ * may want words, and the keyboard for links has no space bar.
+ */
+function keyboardFor(kind: string, label: string): FormField["keyboard"] {
+	if (/email/.test(kind)) return "email";
+	if (/phone|^tel$/.test(kind)) return "phone";
+	if (/\burl\b|link|website/.test(kind)) return "link";
+	if (label.length > 40 || label.includes("?")) return undefined;
+	if (/\be-?mail\b/i.test(label)) return "email";
+	if (/\b(phone|mobile|telephone)( number)?\W*$/i.test(label)) return "phone";
+	if (/\b(linkedin|github|portfolio|website|url)\b/i.test(label)) return "link";
+	return undefined;
 }
 
 function optionsOf(raw: Raw) {
@@ -208,6 +225,8 @@ export function readForm(review: Raw) {
 			continue;
 		}
 		const numeric = control.component === "number";
+		const keyboard =
+			control.component === "text" ? keyboardFor(kind, question) : undefined;
 		const labelOf = (value: unknown) =>
 			options.find((option) => option.value === asText(value))?.label;
 		let initial: FormAnswer | undefined;
@@ -225,9 +244,13 @@ export function readForm(review: Raw) {
 		editable.push({
 			id,
 			options,
+			...(keyboard === "link" && {
+				write: (answer: FormAnswer) => withHttps(String(answer).trim()),
+			}),
 			field: {
 				label,
 				...control,
+				...(keyboard && { keyboard }),
 				...(raw.required !== true && { optional: true }),
 				...(initial !== undefined && !isEmpty(initial) && { initial }),
 			},

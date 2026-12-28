@@ -18,6 +18,7 @@ import {
 	briefContent,
 	localTime,
 	nextMorning,
+	RECENT_DAYS,
 } from "./lib/brief";
 import { appError } from "./lib/errors";
 import { modeOf } from "./store";
@@ -153,12 +154,16 @@ export const statusOn = query({
 
 /**
  * The last brief that is ready. It stays until the next one comes. One that failed, is
- * still being made, or has nothing in it never shows.
+ * still being made, or has nothing in it never shows, and neither does one from more than
+ * three days ago.
  */
 async function latestBrief(ctx: QueryCtx, userId: Id<"users">) {
+	const oldest = new Date(Date.now() - RECENT_DAYS * 86_400_000)
+		.toISOString()
+		.slice(0, 10);
 	const rows = await ctx.db
 		.query("morningBriefs")
-		.withIndex("by_day", (q) => q.eq("userId", userId))
+		.withIndex("by_day", (q) => q.eq("userId", userId).gte("day", oldest))
 		.order("desc")
 		// There can be one for each mode on a day.
 		.take(2 * REMEMBERED_BRIEFS);
@@ -237,8 +242,13 @@ export const pending = internalQuery({
 				mode === row.mode && content ? [content] : [],
 			)
 			.slice(0, REMEMBERED_BRIEFS);
+		const schedule = await ctx.db
+			.query("briefSchedules")
+			.withIndex("by_user", (q) => q.eq("userId", row.userId))
+			.unique();
 		return {
 			userId: row.userId,
+			zone: schedule?.zone ?? "UTC",
 			mode: row.mode,
 			day: row.day,
 			earlier: {

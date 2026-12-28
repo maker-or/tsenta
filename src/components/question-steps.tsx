@@ -399,8 +399,9 @@ export function QuestionSteps({
 				/>
 			) : (
 				<AskUserQuestions
-					// The cursor is cut in half at the very edge of the text field.
-					className="[&_textarea]:px-1.5!"
+					// The cursor is cut in half at the very edge of the text field. The
+					// numbers are keys to press, which a phone doesn't have.
+					className="[&_textarea]:px-1.5! max-md:[&_[data-fluid-hover-index]>span>span[aria-hidden]:first-child]:text-transparent!"
 					questions={questions}
 					currentIndex={index}
 					onCurrentIndexChange={setIndex}

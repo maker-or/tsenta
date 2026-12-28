@@ -1,4 +1,12 @@
-import { type ReactNode, useId, useRef, useState } from "react";
+import {
+	Fragment,
+	type ReactNode,
+	useEffect,
+	useId,
+	useRef,
+	useState,
+} from "react";
+import { ButtonRow } from "@/components/button-row";
 import { OWN_HOVER } from "@/components/chat-row";
 import { PICK_MONTH_AND_YEAR } from "@/components/date-caption";
 import { Button } from "@/components/ui/button";
@@ -108,6 +116,27 @@ export function DateInput({ field, id, value, onChange }: ControlProps) {
 	);
 }
 
+/** Selects the chosen answer as the list opens, so typing replaces it. Sits in the
+ * list, which is only there while it is open. */
+function SelectAnswer({ id, answer }: { id: string; answer: string }) {
+	const first = useRef(answer);
+	useEffect(() => {
+		// After the press that opened it, which would put the cursor back.
+		const frame = requestAnimationFrame(() => {
+			const input = document.getElementById(id);
+			if (
+				input instanceof HTMLInputElement &&
+				first.current &&
+				input.value === first.current
+			) {
+				input.select();
+			}
+		});
+		return () => cancelAnimationFrame(frame);
+	}, [id]);
+	return null;
+}
+
 function ComboboxControl({
 	field,
 	id,
@@ -129,11 +158,12 @@ function ComboboxControl({
 	};
 	const input = {
 		id,
-		placeholder: field.placeholder,
+		placeholder: field.placeholder ?? "Type to search…",
 		"aria-invalid": invalid || undefined,
 	};
 	const list = (
 		<ComboboxContent>
+			{typeof value === "string" && <SelectAnswer id={id} answer={value} />}
 			<ComboboxEmpty>Nothing found</ComboboxEmpty>
 			<ComboboxList>
 				{(item) => {
@@ -306,7 +336,7 @@ function Control(props: ControlProps) {
 			return (
 				<Input
 					id={id}
-					{...TEXT_INPUTS[component]}
+					{...TEXT_INPUTS[field.keyboard ?? component]}
 					placeholder={field.placeholder}
 					aria-invalid={invalid || undefined}
 					value={typeof value === "string" ? value : ""}
@@ -364,6 +394,7 @@ export function InlineForm({
 	submitLabel = "Continue",
 	skipLabel = "Skip",
 	pinned = false,
+	divider,
 	onChange,
 	onSubmit,
 	onSkip,
@@ -379,6 +410,8 @@ export function InlineForm({
 	skipLabel?: string;
 	/** Keeps the buttons in sight, for a form with a panel to itself. */
 	pinned?: boolean;
+	/** Something to show before the question at this place. */
+	divider?: { before: number; content: ReactNode };
 	onChange?: (answers: Record<string, FormAnswer | undefined>) => void;
 	onSubmit: (answers: FormAnswers) => void;
 	onSkip: () => void;
@@ -439,42 +472,51 @@ export function InlineForm({
 			<fieldset disabled={sending} className="contents">
 				<FieldGroup className="gap-5">
 					{fields.map((field, index) => (
-						<div key={field.label} data-question>
-							<Question
-								field={field}
-								id={`${id}-${index}`}
-								value={answers[field.label]}
-								invalid={problems[field.label] !== undefined}
-								problem={problems[field.label]}
-								onChange={(value) => {
-									const next = { ...answers, [field.label]: value };
-									setAnswers(next);
-									onChange?.(next);
-									setProblems((all) => ({ ...all, [field.label]: undefined }));
-								}}
-							/>
-						</div>
+						<Fragment key={field.label}>
+							{divider?.before === index && divider.content}
+							<div data-question>
+								<Question
+									field={field}
+									id={`${id}-${index}`}
+									value={answers[field.label]}
+									invalid={problems[field.label] !== undefined}
+									problem={problems[field.label]}
+									onChange={(value) => {
+										const next = { ...answers, [field.label]: value };
+										setAnswers(next);
+										onChange?.(next);
+										setProblems((all) => ({
+											...all,
+											[field.label]: undefined,
+										}));
+									}}
+								/>
+							</div>
+						</Fragment>
 					))}
+					{divider?.before === fields.length && divider.content}
 				</FieldGroup>
 			</fieldset>
 			<div
 				className={cn(
-					"mt-5 flex justify-end gap-2",
+					"mt-5",
 					pinned && "sticky bottom-0 z-20 bg-surface-1 pt-3 pb-1",
 				)}
 			>
-				<Button
-					type="button"
-					variant="ghost"
-					className={OWN_HOVER}
-					disabled={sending}
-					onClick={onSkip}
-				>
-					{skipLabel}
-				</Button>
-				<Button type="submit" loading={submitting} disabled={sending}>
-					{submitLabel}
-				</Button>
+				<ButtonRow>
+					<Button
+						type="button"
+						variant="ghost"
+						className={OWN_HOVER}
+						disabled={sending}
+						onClick={onSkip}
+					>
+						{skipLabel}
+					</Button>
+					<Button type="submit" loading={submitting} disabled={sending}>
+						{submitLabel}
+					</Button>
+				</ButtonRow>
 			</div>
 		</form>
 	);

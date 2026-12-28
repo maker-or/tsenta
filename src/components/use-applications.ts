@@ -2,7 +2,7 @@ import { usePostHog } from "@posthog/react";
 import { useAction, useMutation } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { showUndoToast } from "@/components/app-toaster";
+import { showUndoToast, startUnlessUndone } from "@/components/app-toaster";
 import { type JobMatch, useDashboard } from "@/components/dashboard-data";
 import { errorCode, errorMessage, useSession } from "@/components/session";
 import type { FormAnswer } from "@/lib/inline-form";
@@ -163,6 +163,10 @@ export function useApplications() {
 	useEffect(() => {
 		if (token) keepDrafts(drafts);
 	}, [drafts, token]);
+
+	// Apply to all waits a moment. Leaving the page doesn't take it back.
+	const startNow = useRef<(() => void) | null>(null);
+	useEffect(() => () => startNow.current?.(), []);
 
 	const latest = useRef(0);
 	const checks = useRef(0);
@@ -480,8 +484,26 @@ export function useApplications() {
 			open(id);
 		},
 		applyAll(ids: string[]) {
-			void begin(ids);
-			if (ids[0]) open(ids[0]);
+			const [first] = ids;
+			if (!first) return;
+			setStarting((all) => [...all, ...ids]);
+			open(first);
+			const stopWaiting = () => {
+				startNow.current = null;
+				setStarting((all) => all.filter((id) => !ids.includes(id)));
+			};
+			startNow.current = startUnlessUndone(
+				`Applying to ${ids.length} jobs for ${ids.length} coins`,
+				() => {
+					stopWaiting();
+					// It still sees them as free to apply to, as when they pressed.
+					void begin(ids);
+				},
+				() => {
+					stopWaiting();
+					setSelectedMatchId((id) => (id === first ? null : id));
+				},
+			);
 		},
 		/** Answers to an employer's form that aren't sent yet, by application. */
 		drafts,

@@ -350,6 +350,8 @@ in `node_modules/eve/docs/` before changing it.
 - Which folder in `agents/` keeps a chat never changes: it is the Mochi the chat was opened
   with. `with` in the address and `agent` in `chats` say which, and neither means `general`.
   Only a button in the morning brief opens the other two.
+- Each message reaches Mochi with the date and time where the person is (`clock` in
+  `agent-shared/channel.ts`). The browser only says which time zone.
 - `read_brief` gives any of them the brief that is on the home page. The brief itself is made
   by a fourth agent (`convex/briefAgent.ts`), which nobody talks to and which has no costume.
 - `agents/<name>/agent/agent.ts` — model, when a long chat is summarized, and spend limit
@@ -361,6 +363,8 @@ in `node_modules/eve/docs/` before changing it.
 - `bun --bun run build` does not build the agents, but Vercel does. After changing them, run
   `node ../../node_modules/eve/bin/eve.js build` in each `agents/<name>/`. Tracing may import
   `mochis/instructions.ts` but never the tools: eve refuses `show_form` there.
+- The dev server doesn't notice changes in `agent-shared/`. Run
+  `touch agents/*/agent/instructions.ts` after one, or Mochi answers with the old code.
 - `agent-shared/tools/*.ts` — one file per tool. A new one goes in `mochis/index.ts`, only for
   the Mochis that may use it. The user always comes from the session, never from the model's
   input. `show_form` waits for the person, so it must stay a top-level `const`.
