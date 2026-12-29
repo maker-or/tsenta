@@ -14,6 +14,7 @@ import { questions } from "@/showcase/questions";
 import { resumeReview } from "@/showcase/resume-review";
 import { Screen, useSharedTheme } from "@/showcase/screen";
 import { sidePanel } from "@/showcase/side-panel";
+import { smokeBomb } from "@/showcase/smoke-bomb";
 import { StatePanel } from "@/showcase/state-panel";
 import { topLines } from "@/showcase/top-lines";
 import { topMatches } from "@/showcase/top-matches";
@@ -28,7 +29,7 @@ const HOME = [topLines, topMatches, yourApplications];
 const APPLYING = [sidePanel, [questions, resumeReview]];
 const SCREENS = [
 	chat,
-	[interviewChat, referralChat, switchingChat],
+	[interviewChat, referralChat, switchingChat, smokeBomb],
 	morningBrief,
 	fullPages,
 ];

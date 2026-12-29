@@ -27,7 +27,9 @@ export function MochiThinking() {
 	return (
 		<motion.div
 			role="status"
-			className="relative h-12 w-[65px] origin-bottom-left"
+			data-mochi-cloud
+			// While Mochi changes costume beside it, the smoke turns into this cloud.
+			className="relative h-12 w-[65px] origin-bottom-left [[data-changing]~*_&]:invisible"
 			initial={{ opacity: 0, y: 8, scale: 0.96 }}
 			animate={{ opacity: 1, y: 0, scale: 1 }}
 			transition={spring.moderate}

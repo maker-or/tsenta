@@ -32,7 +32,7 @@ one of those in another place, and need no new design.
 | They don't like the tailored resume | Change it: say what to change, or use their own |
 | They applied to a top match | It says Applying, then moves to Your applications |
 | They passed on a job | It is gone for good, with Undo |
-| They want something another Mochi does | The same chat goes on. Mochi says one line, then answers in the other costume. What was said before keeps its look |
+| They want something another Mochi does | The same chat goes on. Mochi says nothing about it: under their message comes a small "Switching to interviews" until the new one speaks ("Switched to interviews"). It comes in wearing the old costume, throws a smoke bomb at its feet and steps out in the new one while the smoke slides off and becomes the thinking cloud, only while they watch: a chat opened again shows it changed. What was said before keeps its look (`mochi-handoff.tsx`, `smoke-bomb.tsx`) |
 | Mochi is asked for something it can't do | It says so, and where to do it |
 | We changed one of their Tsenta settings | A line above the first resume. We don't change it back |
 | A salary | LPA when the employer says CTC, otherwise the amount with its currency |

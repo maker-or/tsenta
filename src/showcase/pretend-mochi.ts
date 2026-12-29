@@ -289,6 +289,9 @@ export function pretendMochi({
 						? NO_ANSWER
 						: { state: "completed", output: step.output }),
 				} as EveToolPart);
+				// The one who takes over thinks before it speaks.
+				if (step.use === "switch_mochi" && !(await pause(THINKING_MS * 2)))
+					return;
 			} else {
 				ask(id, at, step.ask);
 				return;

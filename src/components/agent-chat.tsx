@@ -38,6 +38,7 @@ import { FormSummary } from "@/components/inline-form";
 import { JobDetailPanel } from "@/components/job-detail-panel";
 import { withoutMailMarks } from "@/components/mail-card";
 import { MessageActions } from "@/components/message-actions";
+import { ChangesCostume, MochiHandoff } from "@/components/mochi-handoff";
 import { MochiAgentContext, MochiPicture } from "@/components/mochi-picture";
 import { MochiScene } from "@/components/mochi-scene";
 import { MochiThinking } from "@/components/mochi-thinking";
@@ -697,6 +698,11 @@ export function AgentChat({
 		const model = pieces[index]?.[at]?.model;
 		return model && model !== (before?.model ?? "claude") ? model : null;
 	};
+	/** The Mochi who hands over to this piece of a reply, if one does. */
+	const handedBy = (index: number, at: number) => {
+		const before = pieces[index]?.[at - 1]?.mochi;
+		return before && before !== pieces[index][at].mochi ? before : null;
+	};
 	// Known before it has said a word.
 	const answering = working
 		? modelsIn(agent.view, turns(agent.view).at(-1)?.turnId).latest
@@ -707,6 +713,11 @@ export function AgentChat({
 			: working && last?.role === "assistant" && !replying
 				? takesOver(messages.length - 1, (pieces.at(-1)?.length ?? 1) - 1)
 				: null;
+	/** Another Mochi took over before anything was said. Its row is there already. */
+	const handingOver =
+		working && last?.role === "assistant" && !replying
+			? handedBy(messages.length - 1, (pieces.at(-1)?.length ?? 1) - 1)
+			: null;
 	// The chat's own record of the greeting, there from the first reply on.
 	const recorded = messages.find((message) => message.metadata?.imported);
 	const recordedId = recorded?.metadata?.historyId;
@@ -1082,19 +1093,35 @@ export function AgentChat({
 												{/* A row each, so what was said keeps its costume. */}
 												{said.map(({ mochi, reply }, at) => {
 													const isEnd = at === said.length - 1;
+													const handed = handedBy(index, at);
+													// There from the moment it takes over, so its change of
+													// costume isn't cut off by its first word.
+													const arriving =
+														isEnd &&
+														handed !== null &&
+														working &&
+														message === last &&
+														!reply;
 													const thinking =
-														isEnd && begun && isThinkingAt(index);
+														arriving || (isEnd && begun && isThinkingAt(index));
 													const end =
 														isEnd && begun && message === last && ending;
 													if (!reply && !thinking && !end) return null;
 													const newModel = takesOver(index, at);
 													return (
-														<MochiAgentContext
+														<ChangesCostume
 															// They only ever get added to.
 															// biome-ignore lint/suspicious/noArrayIndexKey: see above
 															key={`${message.id}-${at}`}
-															value={mochi}
+															from={handed}
+															to={mochi}
+															live={working && !reply}
 														>
+															{handed && (
+																<MessageScrollerItem>
+																	<MochiHandoff to={mochi} pending={!reply} />
+																</MessageScrollerItem>
+															)}
 															{newModel && (
 																<MessageScrollerItem>
 																	<ModelHandoff
@@ -1117,7 +1144,7 @@ export function AgentChat({
 																	) : null}
 																</ChatRow>
 															</MessageScrollerItem>
-														</MochiAgentContext>
+														</ChangesCostume>
 													);
 												})}
 												{others}
@@ -1130,11 +1157,15 @@ export function AgentChat({
 										<ModelHandoff to={takingOver} pending />
 									</MessageScrollerItem>
 								)}
-								{working && !replying && !pressIsLast && !replyIsToPress && (
-									<MessageScrollerItem>
-										<ChatRow from="mochi" thinking waiting={waitingForTool} />
-									</MessageScrollerItem>
-								)}
+								{working &&
+									!replying &&
+									!handingOver &&
+									!pressIsLast &&
+									!replyIsToPress && (
+										<MessageScrollerItem>
+											<ChatRow from="mochi" thinking waiting={waitingForTool} />
+										</MessageScrollerItem>
+									)}
 								{closed ? (
 									<MessageScrollerItem>
 										<ChatRow from="mochi">

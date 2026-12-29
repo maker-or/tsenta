@@ -1,4 +1,28 @@
-import { createContext, useContext } from "react";
+import {
+	animate,
+	easeInOut,
+	type MotionValue,
+	motion,
+	transform,
+	useMotionValue,
+	useReducedMotion,
+	useTransform,
+} from "motion/react";
+import {
+	createContext,
+	type Ref,
+	useContext,
+	useLayoutEffect,
+	useRef,
+	useState,
+} from "react";
+import {
+	CLEARS_AT,
+	type CloudSpot,
+	HIDDEN_AT,
+	SMOKE_BOMB_LASTS,
+	SmokeBomb,
+} from "@/components/smoke-bomb";
 import type { MochiAgent } from "@/lib/mochi-agents";
 import { cn } from "@/lib/utils";
 
@@ -113,23 +137,137 @@ function ConnectionsCostume() {
 	);
 }
 
+/** Set just before Mochi changes, so the cloud beside it doesn't show up first. */
+export const AboutToChangeContext = createContext(false);
+
+const parts = (...all: number[]) => all.map((part) => part * SMOKE_BOMB_LASTS);
+const TRICK_AT = parts(0, 0.13, 0.26, 0.36, 0.45, 0.7, 0.85, 1);
+const SMOOTH = { ease: easeInOut };
+/** Comes closer for its trick, and goes back while the smoke clears. */
+const closer = transform(parts(0, 0.16, 0.6, 0.92), [1, 1.45, 1.45, 1], SMOOTH);
+
+const cloudOf = (picture: SVGSVGElement | null) =>
+	picture?.parentElement?.querySelector("[data-mochi-cloud]");
+
+/** Where the cloud in the same row is, measured from Mochi's picture. */
+function findCloud(picture: SVGSVGElement | null, now: number) {
+	const cloud = cloudOf(picture)?.getBoundingClientRect();
+	if (!picture || !cloud) return null;
+	const mochi = picture.getBoundingClientRect();
+	// It grows from its bottom left corner.
+	const unit = mochi.width / closer(now) / 108;
+	const top = mochi.bottom - 130 * unit;
+	return {
+		x: 12 + (cloud.left - mochi.left) / unit,
+		y: 10 + (cloud.top - top) / unit,
+		scale: cloud.width / 65 / unit,
+	};
+}
+
+/**
+ * What Mochi wears. When another one takes over while it is on screen, it changes
+ * behind the smoke of a bomb.
+ */
+function useCostume() {
+	const agent = useContext(MochiAgentContext);
+	const picture = useRef<SVGSVGElement>(null);
+	const [worn, setWorn] = useState(agent);
+	const [changing, setChanging] = useState(false);
+	const [smokeTo, setSmokeTo] = useState<CloudSpot | null>(null);
+	/** The cloud it was on its way to is gone: Mochi has begun to speak. */
+	const [cutShort, setCutShort] = useState(false);
+	/** How far into the trick it is, in seconds. */
+	const time = useMotionValue(0);
+	const still = useReducedMotion();
+	const latest = useRef(agent);
+	// Before the first paint, so the cloud beside it doesn't flash.
+	useLayoutEffect(() => {
+		if (latest.current === agent) return;
+		latest.current = agent;
+		if (still) {
+			setWorn(agent);
+			return;
+		}
+		setChanging(true);
+		setSmokeTo(null);
+		setCutShort(false);
+		time.jump(0);
+		let clearing = false;
+		let spot: CloudSpot | null = null;
+		const trick = animate(time, SMOKE_BOMB_LASTS, {
+			duration: SMOKE_BOMB_LASTS,
+			ease: "linear",
+			onUpdate: (now) => {
+				if (now >= HIDDEN_AT) setWorn(agent);
+				if (now < CLEARS_AT) return;
+				if (!clearing) {
+					clearing = true;
+					spot = findCloud(picture.current, now);
+					setSmokeTo(spot);
+				} else if (spot && !cloudOf(picture.current)) setCutShort(true);
+			},
+			onComplete: () => setChanging(false),
+		});
+		return () => trick.stop();
+	}, [agent, still, time]);
+	return { picture, worn, changing, time, smokeTo, cutShort };
+}
+
 /**
  * Mochi, in the same two-tone drawing style as the person's face. As wide as the
  * face but taller, to fit the long body.
  */
-export function MochiPicture({
+export function MochiPicture(look: { pose?: MochiPose; className?: string }) {
+	return <MochiDrawing {...useCostume()} {...look} />;
+}
+
+/** The picture itself, in one costume, at one moment of its trick. */
+export function MochiDrawing({
+	picture,
+	worn,
+	changing,
+	time,
+	smokeTo,
+	cutShort = false,
 	pose = "usual",
 	className,
 }: {
+	picture?: Ref<SVGSVGElement>;
+	worn: MochiAgent;
+	/** Whether the bomb and the smoke are there. */
+	changing: boolean;
+	/** Seconds into the trick. */
+	time: MotionValue<number>;
+	/** The cloud the smoke turns into, or null when there is none. */
+	smokeTo: CloudSpot | null;
+	/** Lets go of the smoke early. */
+	cutShort?: boolean;
 	pose?: MochiPose;
 	className?: string;
 }) {
-	const agent = useContext(MochiAgentContext);
+	const aboutToChange = useContext(AboutToChangeContext);
+	const scale = useTransform(time, closer);
+	// Leans back with the bomb, throws it, and stands proud in the new costume.
+	const rotate = useTransform(
+		time,
+		TRICK_AT,
+		[0, -8, -10, 9, 0, 0, 0, 0],
+		SMOOTH,
+	);
+	const scaleY = useTransform(
+		time,
+		TRICK_AT,
+		[1, 1.04, 1.06, 0.9, 1, 0.94, 1.06, 1],
+		SMOOTH,
+	);
 	const gray = pose !== "usual";
 	const pirate = pose === "pirate";
 	const bare = pose === "looking" || pirate;
 	return (
-		<svg
+		<motion.svg
+			ref={picture}
+			data-changing={changing || aboutToChange || undefined}
+			style={{ scale, originX: 0, originY: 1 }}
 			aria-hidden="true"
 			viewBox="12 10 108 130"
 			fill="none"
@@ -138,61 +276,83 @@ export function MochiPicture({
 			className={cn(
 				"aspect-[108/130] w-11 shrink-0 overflow-visible transition-colors duration-200 md:w-13",
 				gray ? "text-[#212b27] dark:text-[#8b9490]" : "text-[#1f9d74]",
+				// Over the cloud beside it.
+				changing && "relative z-10",
 				className,
 			)}
 		>
-			<g
-				stroke="currentColor"
-				className={cn(
-					"transition-[fill] duration-200",
-					gray ? "fill-[#c4c4c4] dark:fill-[#d5d9d7]" : "fill-[#d5f2e5]",
-				)}
+			<motion.g
+				style={{
+					rotate,
+					scaleY,
+					transformBox: "view-box",
+					originX: 0.5,
+					originY: 1,
+				}}
 			>
-				<MochiBody />
-			</g>
-			<g fill="currentColor">
-				<path d={MOCHI_NOSE} />
-				<g
-					className={cn(
-						"transition-opacity duration-200",
-						!bare && "opacity-0",
-					)}
-				>
-					<circle cx="45" cy="49" r="4.5" />
-					<circle cx="84" cy="48" r="4.5" />
-				</g>
-			</g>
-			<g
-				stroke="currentColor"
-				className={cn("transition-opacity duration-200", bare && "opacity-0")}
-			>
-				<MochiShades />
-			</g>
-			<g
-				stroke="currentColor"
-				className={cn(
-					"transition-opacity duration-200",
-					!pirate && "opacity-0",
-				)}
-			>
-				<MochiPirateHat />
-			</g>
-			{agent !== "general" && (
 				<g
 					stroke="currentColor"
 					className={cn(
-						"transition-[opacity,fill] duration-200",
-						gray ? "fill-[#a3a8a6]" : "fill-[#93d3b9]",
-						pirate && "opacity-0",
+						"transition-[fill] duration-200",
+						gray ? "fill-[#c4c4c4] dark:fill-[#d5d9d7]" : "fill-[#d5f2e5]",
 					)}
 				>
-					{agent === "interviews" ? (
-						<InterviewCostume />
-					) : (
-						<ConnectionsCostume />
+					<MochiBody />
+				</g>
+				<g fill="currentColor">
+					<path d={MOCHI_NOSE} />
+					<g
+						className={cn(
+							"transition-opacity duration-200",
+							!bare && "opacity-0",
+						)}
+					>
+						<circle cx="45" cy="49" r="4.5" />
+						<circle cx="84" cy="48" r="4.5" />
+					</g>
+				</g>
+				<g
+					stroke="currentColor"
+					className={cn("transition-opacity duration-200", bare && "opacity-0")}
+				>
+					<MochiShades />
+				</g>
+				<g
+					stroke="currentColor"
+					className={cn(
+						"transition-opacity duration-200",
+						!pirate && "opacity-0",
 					)}
+				>
+					<MochiPirateHat />
+				</g>
+				{worn !== "general" && (
+					<g
+						stroke="currentColor"
+						className={cn(
+							"transition-[opacity,fill] duration-200",
+							gray ? "fill-[#a3a8a6]" : "fill-[#93d3b9]",
+							pirate && "opacity-0",
+						)}
+					>
+						{worn === "interviews" ? (
+							<InterviewCostume />
+						) : (
+							<ConnectionsCostume />
+						)}
+					</g>
+				)}
+			</motion.g>
+			{changing && (
+				<g
+					className={cn(
+						"transition-opacity duration-150",
+						cutShort && "opacity-0",
+					)}
+				>
+					<SmokeBomb time={time} to={smokeTo} />
 				</g>
 			)}
-		</svg>
+		</motion.svg>
 	);
 }

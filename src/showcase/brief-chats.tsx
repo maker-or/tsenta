@@ -320,7 +320,6 @@ const SWITCHED: Turn[] = [
 	{ person: "Help me practise for it." },
 	{
 		mochi: [
-			{ say: "Let’s get you ready for Brightwater." },
 			{ use: "switch_mochi", output: { now: "interviews" } },
 			{
 				say: "Theo wants one project and the trade-offs you made. First one: what was the hardest decision in your booking redesign, and what did you give up?",
@@ -332,7 +331,6 @@ const SWITCHED: Turn[] = [
 	},
 	{
 		mochi: [
-			{ say: "Let’s find someone at Harborlight." },
 			{ use: "switch_mochi", output: { now: "connections" } },
 			{ use: "find_contacts", output: { contacts: PEOPLE } },
 			{
@@ -343,7 +341,6 @@ const SWITCHED: Turn[] = [
 	{ person: "None for now. Show me new jobs." },
 	{
 		mochi: [
-			{ say: "Back to the search." },
 			{ use: "switch_mochi", output: { now: "general" } },
 			{
 				say: "What should I look for: more frontend roles, or something new?",
@@ -352,10 +349,24 @@ const SWITCHED: Turn[] = [
 	},
 ];
 
+/** What they say decides who answers, as in the app. */
+function handOver({ text }: { text: string }): Step[] {
+	const turn = /refer/i.test(text)
+		? SWITCHED[5]
+		: /interview|practi[sc]e/i.test(text)
+			? SWITCHED[3]
+			: SWITCHED[7];
+	return "mochi" in turn ? turn.mochi : [];
+}
+
 const SWITCHING = {
+	live: [
+		"As it happens",
+		"Ask to practise for an interview, for a referral, or for new jobs. Mochi throws a smoke bomb and steps out in the other costume.",
+	],
 	interview: [
 		"To interviews",
-		"You asked to practise in an ordinary chat. Mochi says one line, then goes on in a tie. What was said before keeps its look.",
+		"You asked to practise in an ordinary chat. Mochi goes on in a tie. What was said before keeps its look.",
 	],
 	referral: [
 		"To a referral",
@@ -366,7 +377,7 @@ const SWITCHING = {
 		"You asked for jobs, so Mochi takes the costume off. It is one chat all along.",
 	],
 } satisfies Record<string, Named>;
-const SWITCHES = { interview: 4, referral: 6, back: 8 };
+const SWITCHES = { live: 2, interview: 4, referral: 6, back: 8 };
 
 export const switchingChat = defineEntry<{ state: keyof typeof SWITCHING }>({
 	id: "switching-chat",
@@ -380,7 +391,7 @@ export const switchingChat = defineEntry<{ state: keyof typeof SWITCHING }>({
 			title="Any news from Brightwater Labs?"
 			turns={SWITCHED.slice(0, SWITCHES[state])}
 			busy={false}
-			replyTo={() => [{ say: "Sure. Tell me a little more?" }]}
+			replyTo={handOver}
 			restart={restart}
 		/>
 	),

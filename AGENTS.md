@@ -265,6 +265,9 @@ puts it in any of its states. It needs no sign-in, and is on the live site too.
   `src/styles.css` sets that, so don't size them one by one. The copy and ask again
   buttons under a message come after a long press on touch (`useLongPress` in
   `chat-row.tsx`).
+- Smoke bomb (`src/showcase/smoke-bomb.tsx`) plays Mochi's costume change frame by frame. It
+  is the drawing from the chat, not a copy: everything in it follows one clock, `time`, so
+  don't give any part an animation of its own.
 - `pretendMochi` answers instead of eve, through `AgentChat`'s `useAgent`. Typing "find
   jobs", "ask me questions" or "apply" gets that kind of reply; anything else gets a
   long one. `pretendApplying` takes an application from Apply to Sent.
@@ -449,7 +452,8 @@ The interface:
   stands in for "you've" in the home screen's summary. In a chat each of Mochi's
   rows wears the costume of who said it (`MochiAgentContext`): a tie and briefcase for
   interviews, a mail carrier's cap and bag for connections. A switch starts a new row, so
-  what was said before keeps its look (`piecesOf` in `agent-chat.tsx`). The lines must show on both the light and the dark page. Not
+  what was said before keeps its look (`piecesOf` in `agent-chat.tsx`). A line above that row says
+  who took over, and Mochi changes costume there behind a smoke bomb (`mochi-handoff.tsx`, `smoke-bomb.tsx`). The lines must show on both the light and the dark page. Not
   used at the moment: `mochi-dog.svg` (set aside, same style), `mochi.png` (the
   old painted cat) and `mochi-signature.png` (the handwritten name).
 - `src/components/message-actions.tsx` — the buttons under a message, in
