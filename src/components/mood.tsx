@@ -73,6 +73,7 @@ export function useMoodTask(
 		id,
 		step,
 		theirs,
+		failed,
 		over,
 	}: {
 		/** Which one: another one isn't a step further. */
@@ -81,6 +82,8 @@ export function useMoodTask(
 		step: string;
 		/** It waits for them. Moving on from there means they got further. */
 		theirs: boolean;
+		/** It went wrong, which isn't a step further. */
+		failed: boolean;
 		/** Nothing is under way, or they dropped it. */
 		over: boolean;
 	},
@@ -93,8 +96,8 @@ export function useMoodTask(
 		const before = last.current;
 		last.current = { id, step, theirs };
 		const moved = before?.id === id && before.step !== step;
-		if (moved && before.theirs && !over) watch?.progress();
+		if (moved && before.theirs && !failed && !over) watch?.progress();
 		watch?.task(over ? null : task, over ? null : step);
-	}, [watch, task, id, step, theirs, over]);
+	}, [watch, task, id, step, theirs, failed, over]);
 	useEffect(() => () => watch?.task(null, null), [watch]);
 }

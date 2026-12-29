@@ -50,7 +50,7 @@ export function watchMood(
 	if (model.features.join() !== FEATURES.join()) {
 		throw new Error("The mood model was trained on other signals than signals.ts gives.");
 	}
-	const signals = new Signals();
+	let signals = new Signals();
 	const episodes: Episode[] = [];
 	let place: Place = { page: "", task: null, step: null };
 	let reading: Reading | null = null;
@@ -71,7 +71,7 @@ export function watchMood(
 	const controlAt = (event: Event) =>
 		event.target instanceof Element ? event.target.closest(CONTROL) : null;
 	const push = (signal: Signal) => {
-		// Until a mouse has moved this may be a phone, which the model knows nothing about.
+		// Until a mouse moves this may be touch, which the model knows nothing about.
 		if (started === null && signal.k !== "move") return;
 		started ??= signal.t;
 		signals.push(signal);
@@ -88,14 +88,19 @@ export function watchMood(
 		return null;
 	}
 
-	// The model knows mice and trackpads only.
+	/** They went on by touch or pen: starts over once the mouse moves again. */
+	function putMouseDown() {
+		started = null;
+		signals = new Signals();
+	}
 	function move(event: PointerEvent) {
-		if (event.pointerType !== "mouse") return;
+		if (event.pointerType !== "mouse") return putMouseDown();
 		push({ t: performance.now(), k: "move", x: Math.round(event.clientX), y: Math.round(event.clientY), el: idOf(controlAt(event)) });
 	}
 	let lastPress: { el: number; at: number } | null = null;
 	function down(event: PointerEvent) {
-		if (event.pointerType !== "mouse" || event.button !== 0) return;
+		if (event.pointerType !== "mouse") return putMouseDown();
+		if (event.button !== 0) return;
 		const t = performance.now();
 		const { clientX: x, clientY: y } = event;
 		const disabled = disabledAt(x, y);
@@ -150,8 +155,8 @@ export function watchMood(
 
 	const timer = window.setInterval(() => {
 		const now = performance.now();
-		if (started === null || now - started < WARM_UP_MS) return;
-		const here = !document.hidden && now - signals.lastAt < AWAY_MS;
+		const ready = started !== null && now - started >= WARM_UP_MS;
+		const here = ready && !document.hidden && now - signals.lastAt < AWAY_MS;
 		if (!here) {
 			reading = null;
 			settle(null, now);

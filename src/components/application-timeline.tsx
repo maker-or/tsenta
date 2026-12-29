@@ -312,6 +312,7 @@ export function ApplicationTimeline({
 				? `details, ${applications.details?.groups.length ?? 0} left`
 				: stage,
 		theirs: needsPerson(stage),
+		failed: stage === "failed" || stage === "problem",
 		over: canApply(stage),
 	});
 	if (canApply(stage)) return null;

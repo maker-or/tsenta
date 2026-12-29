@@ -69,7 +69,8 @@ export class Signals {
 	/** Take this before `read`, which changes the usual speed. Times become how long before
 	 * `now`, below zero, and keys only roughly when: their rhythm is nobody's business. */
 	save(now: number): Saved {
-		const ago = (t: number) => Math.round(t - now);
+		// Whole milliseconds would change the speed of a fast mouse.
+		const ago = (t: number) => +(t - now).toFixed(3);
 		const { usual, start } = this;
 		return {
 			moves: this.moves.filter(({ t }) => t >= now - 8000).map(({ t, x, y, el }) => [ago(t), x, y, el]),
@@ -83,7 +84,7 @@ export class Signals {
 		};
 	}
 
-	/** Goes on from a saved moment. `read(0)` gives its numbers. */
+	/** Only to work a saved moment's numbers out again, with `read(0)`. It can't go on from there. */
 	static from(saved: Saved) {
 		return Object.assign(new Signals(), structuredClone(saved), {
 			moves: saved.moves.map(([t, x, y, el]): Move => ({ t, k: "move", x, y, el })),
@@ -238,10 +239,11 @@ export class Signals {
 		downs.forEach((first, index) => {
 			const burst = downs
 				.slice(index)
-				.filter((down) => down.t - first.t < 1500 && Math.hypot(down.x - first.x, down.y - first.y) < 30).length;
-			if (burst <= f.press_burst) return;
-			f.press_burst = burst;
-			f.burst_same_control = burst > 2 && first.el !== null && !first.dis ? 1 : 0;
+				.filter((down) => down.t - first.t < 1500 && Math.hypot(down.x - first.x, down.y - first.y) < 30);
+			if (burst.length <= f.press_burst) return;
+			f.press_burst = burst.length;
+			const same = burst.filter((down) => down.el === first.el).length;
+			f.burst_same_control = same > 2 && first.el !== null && !first.dis ? 1 : 0;
 		});
 		f.hover_no_press = Math.max(0, f.controls_hovered + f.hover_returns - f.presses);
 		f.backspace_share = f.keys ? back / f.keys : 0;
