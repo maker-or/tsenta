@@ -520,6 +520,28 @@ bun --bun run check      # biome check
 - No TanStack devtools overlay: it was removed on purpose (visual
   exploration should show only Fluid UI). Don't re-add devtools UI.
 
+## Mood model
+
+`src/lib/mood/` reads once a second whether a signed-in person seems confused, frustrated or
+lost, from how they move the pointer, press, scroll and type. Nothing on screen uses it yet, on
+purpose: it is often wrong. It collects what the next model is trained on.
+
+- `watch.ts` listens to the page, `signals.ts` makes the 33 numbers, `model.ts` runs the trees in
+  `model.json`. It never reads text, and works for a mouse or trackpad only, not touch.
+- `model.json` was trained on made-up people, so never treat a reading as true. It fits
+  `signals.ts` exactly: change one only together with the other.
+- `MoodProvider` (`src/components/mood.tsx`) is in `routes/_app.tsx`. `useMoodTask` says which
+  step they are on; so far only applying does (`application-timeline.tsx`). `useMood` gives the
+  mood.
+- In development, `mood()` in the browser console shows the reading and the last episodes.
+- It sends PostHog `mood_sample`, chosen by the user: when a mood starts, and at a random moment
+  about once a minute (`why`). It holds the guess, the 33 numbers, and the last pointer moves,
+  presses and scrolls they came from, with a link to that moment in the recording. Never add
+  text, labels or which key. A guess is not a fact about someone: don't put it on their person.
+- Reacting to it on screen is the user's decision.
+- The simulator, training and labels are outside this repo, in
+  `~/Claude Code/Browser mood detection model`.
+
 ## Changelog feed
 
 Upstream changes and migration steps:

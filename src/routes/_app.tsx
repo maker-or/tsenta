@@ -13,6 +13,7 @@ import {
 	useLatestBrief,
 } from "@/components/latest-brief";
 import { LogoMenu } from "@/components/logo-menu";
+import { MoodProvider } from "@/components/mood";
 import {
 	errorMessage,
 	SessionProvider,
@@ -55,20 +56,23 @@ function Logo() {
 }
 
 function App() {
+	const { pathname } = useLocation();
 	return (
 		<SessionProvider>
-			<DashboardProvider>
-				<BriefProvider>
-					<WalkthroughProvider>
-						<SidebarProvider>
-							<AppSidebar logo={<Logo />} brief={<LatestBrief />} />
-							<SidebarInset className="bg-surface-1">
-								<Outlet />
-							</SidebarInset>
-						</SidebarProvider>
-					</WalkthroughProvider>
-				</BriefProvider>
-			</DashboardProvider>
+			<MoodProvider page={pathname}>
+				<DashboardProvider>
+					<BriefProvider>
+						<WalkthroughProvider>
+							<SidebarProvider>
+								<AppSidebar logo={<Logo />} brief={<LatestBrief />} />
+								<SidebarInset className="bg-surface-1">
+									<Outlet />
+								</SidebarInset>
+							</SidebarProvider>
+						</WalkthroughProvider>
+					</BriefProvider>
+				</DashboardProvider>
+			</MoodProvider>
 		</SessionProvider>
 	);
 }
