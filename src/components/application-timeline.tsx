@@ -9,6 +9,7 @@ import {
 	StopApplying,
 } from "@/components/application-review";
 import type { JobMatch } from "@/components/dashboard-data";
+import { useMoodTask } from "@/components/mood";
 import { SessionContext } from "@/components/session";
 import { TsentaMark } from "@/components/tsenta-logo";
 import { Button } from "@/components/ui/button";
@@ -303,6 +304,16 @@ export function ApplicationTimeline({
 	const reduced = useReducedMotion();
 	const state = applications.stateOf(job.id);
 	const { stage, application, problem } = state;
+	useMoodTask("apply", {
+		id: job.id,
+		// Each set of questions they answer is a step further.
+		step:
+			stage === "details"
+				? `details, ${applications.details?.groups.length ?? 0} left`
+				: stage,
+		theirs: needsPerson(stage),
+		over: canApply(stage),
+	});
 	if (canApply(stage)) return null;
 	if (stage === "failed" || stage === "problem") {
 		return (
