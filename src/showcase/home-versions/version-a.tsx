@@ -12,11 +12,14 @@ import {
 	needsPerson,
 	useApplications,
 } from "@/components/use-applications";
-import { JobFilters, useJobFilters } from "@/v2/job-filters";
-import { JobList } from "@/v2/job-list";
-import { LISTED_JOBS } from "@/v2/jobs";
-import { MatchCards } from "@/v2/match-cards";
-import { useSuggestions } from "@/v2/suggestions";
+import {
+	JobFilters,
+	useJobFilters,
+} from "@/showcase/home-versions/job-filters";
+import { JobList } from "@/showcase/home-versions/job-list";
+import { LISTED_JOBS } from "@/showcase/home-versions/jobs";
+import { MatchCards } from "@/showcase/home-versions/match-cards";
+import { useSuggestions } from "@/showcase/home-versions/suggestions";
 
 /** Top matches, then a search through all jobs. Mochi has a panel on the right. */
 export function VersionA() {

@@ -9,6 +9,7 @@ import { Canvas } from "@/showcase/canvas";
 import { chat } from "@/showcase/chat";
 import { type Entry, EntryFrame, type Setting, settle } from "@/showcase/entry";
 import { fullPages } from "@/showcase/full-pages";
+import { homeVersionA, homeVersionC } from "@/showcase/home-versions/entries";
 import { morningBrief } from "@/showcase/morning-brief";
 import { questions } from "@/showcase/questions";
 import { resumeReview } from "@/showcase/resume-review";
@@ -30,7 +31,8 @@ const APPLYING = [sidePanel, [questions, resumeReview]];
 const SCREENS = [
 	chat,
 	[interviewChat, referralChat, switchingChat, smokeBomb],
-	morningBrief,
+	// The home screen as it is, and other designs for it.
+	[morningBrief, homeVersionA, homeVersionC],
 	fullPages,
 ];
 const ENTRIES = [HOME, APPLYING, SCREENS].flat(2);
@@ -53,6 +55,8 @@ function Everything() {
 	const navigate = page.useNavigate();
 	const [settings, setSettings] = useState(START);
 	const focused = ENTRIES.find(({ id }) => id === show);
+	/** Nothing to choose, so no panel: it has the whole window. */
+	const plain = focused?.topics.length === 0;
 	useSharedTheme();
 	const focus = (id: string | null) =>
 		void navigate({ search: id ? { show: id } : {}, replace: true });
@@ -89,7 +93,12 @@ function Everything() {
 	);
 	return (
 		<>
-			<Canvas focused={focused?.id ?? null} onFocus={focus}>
+			<Canvas
+				focused={focused?.id ?? null}
+				onFocus={focus}
+				panel={plain ? 0 : undefined}
+				fit={plain ? 0.85 : undefined}
+			>
 				<div className="flex items-start gap-16">
 					{column(HOME)}
 					{/* On a tall window the big ones go under each other. */}
@@ -99,7 +108,7 @@ function Everything() {
 					</div>
 				</div>
 			</Canvas>
-			{focused && (
+			{focused && !plain && (
 				<StatePanel
 					key={focused.id}
 					entry={focused}

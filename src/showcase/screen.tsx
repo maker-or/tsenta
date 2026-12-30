@@ -34,8 +34,7 @@ export function ScreenFrame({
 		<iframe
 			ref={frame}
 			title={entry.name}
-			// The page it is on shows its own screens: /components or /v2.
-			src={`${window.location.pathname}?screen=${entry.id}`}
+			src={`/components?screen=${entry.id}`}
 			className="block w-full"
 			style={{ height }}
 		/>
