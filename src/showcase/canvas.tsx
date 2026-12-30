@@ -43,10 +43,16 @@ function canScroll(from: EventTarget | null, until: Element) {
 export function Canvas({
 	focused,
 	onFocus,
+	panel = PANEL,
+	fit,
 	children,
 }: {
 	focused: string | null;
 	onFocus: (id: string | null) => void;
+	/** Room kept free on the right of the selected one. */
+	panel?: number;
+	/** Shows all of the selected one, in the middle, on this share of the window. */
+	fit?: number;
 	children: ReactNode;
 }) {
 	const icons = useIcons();
@@ -76,19 +82,31 @@ export function Canvas({
 				: world.current;
 			if (!area || !box) return;
 			const width =
-				area.clientWidth - (id && area.clientWidth >= 768 ? PANEL : 0);
+				area.clientWidth - (id && area.clientWidth >= 768 ? panel : 0);
 			const height = area.clientHeight;
 			const margin = Math.min(MARGIN, width * 0.05);
 			const wide = (width - margin * 2) / box.offsetWidth;
 			const tall = (height - margin * 2) / box.offsetHeight;
+			const whole = id !== null && fit !== undefined;
+			// Its name is above it, and would push it down from the middle.
+			const name =
+				whole && box.lastElementChild instanceof HTMLElement
+					? box.offsetHeight - box.lastElementChild.offsetHeight
+					: 0;
+			const boxHeight = box.offsetHeight - name;
 			// One component is shown at its real size.
-			const to = clamp(id ? wide : Math.min(wide, tall), MIN_SCALE, 1);
+			const to = whole
+				? clamp(
+						fit * Math.min(width / box.offsetWidth, height / boxHeight),
+						MIN_SCALE,
+						MAX_SCALE,
+					)
+				: clamp(id ? wide : Math.min(wide, tall), MIN_SCALE, 1);
 			const left = id ? box.offsetLeft : 0;
-			const top = id ? box.offsetTop : 0;
+			const top = id ? box.offsetTop + name : 0;
 			// It may still be loading and grow, so it hangs from the top.
-			const start = id
-				? MARGIN
-				: Math.max(margin, (height - box.offsetHeight * to) / 2);
+			const middle = (height - boxHeight * to) / 2;
+			const start = whole ? middle : id ? MARGIN : Math.max(margin, middle);
 			const places = [
 				[scale, to],
 				[x, (width - box.offsetWidth * to) / 2 - left * to],
@@ -99,7 +117,7 @@ export function Canvas({
 				else animate(value, place, TRAVEL);
 			}
 		},
-		[reduced, scale, x, y],
+		[fit, panel, reduced, scale, x, y],
 	);
 
 	const zoomAt = useCallback(

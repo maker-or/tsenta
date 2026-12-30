@@ -1,3 +1,4 @@
+import type { JobMatch } from "@/components/dashboard-data";
 import type { Application } from "@/components/use-applications";
 import type { Named } from "@/showcase/entry";
 import { type Answers, failure, wait } from "@/showcase/pretend-backend";
@@ -76,6 +77,8 @@ type Settings = {
 	at?: { jobId: string; stage: Application["stage"] };
 	/** Or several at once, newest first. */
 	already?: Application[];
+	/** Jobs besides the samples that can be applied to. */
+	moreJobs?: JobMatch[];
 	start?: "works" | "closed" | "unsupported" | "coins" | "other";
 	details?: keyof typeof DETAILS;
 	form?: keyof typeof FORMS;
@@ -129,6 +132,7 @@ const MISSING = {
 export function pretendApplying({
 	at,
 	already = [],
+	moreJobs = [],
 	start = "works",
 	details = "none",
 	form = "questions",
@@ -144,7 +148,7 @@ export function pretendApplying({
 		applicationId.replace("application-", "");
 
 	function move(jobId: string, stage: Application["stage"]) {
-		const job = jobs.find(({ id }) => id === jobId);
+		const job = [...jobs, ...moreJobs].find(({ id }) => id === jobId);
 		if (!job) {
 			rows = rows.map((row) => (row.jobId === jobId ? { ...row, stage } : row));
 			return;

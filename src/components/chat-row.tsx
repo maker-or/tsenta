@@ -150,7 +150,7 @@ function Clipped({ children }: { children: ReactNode }) {
 }
 
 /** The two dots that trail off the bubble towards the face. */
-function BubbleDots() {
+export function BubbleDots() {
 	return (
 		<>
 			<span
