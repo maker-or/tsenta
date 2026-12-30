@@ -10,7 +10,7 @@ import {
 import { type IconComponent, useIcons } from "@/lib/icon-context";
 import { LevelIcon, PlaceIcon } from "@/lib/icons-keyline";
 import { cn } from "@/lib/utils";
-import type { ListedJob } from "@/v2/jobs";
+import type { ListedJob } from "@/showcase/home-versions/jobs";
 
 export const ANY = "any";
 export const EVERYTHING = {

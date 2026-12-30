@@ -4,15 +4,15 @@ import { AppSidebar } from "@/components/app-sidebar";
 import { BriefCard } from "@/components/brief-card";
 import { TsentaLogo } from "@/components/tsenta-logo";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
+import { LISTED_JOBS } from "@/showcase/home-versions/jobs";
 import { FULL } from "@/showcase/morning-brief";
 import { pretendApplying } from "@/showcase/pretend-applying";
 import { PretendBackend } from "@/showcase/pretend-backend";
 import { jobs, olderApplications } from "@/showcase/samples";
 import { monthsOf } from "@/showcase/top-lines";
-import { LISTED_JOBS } from "@/v2/jobs";
 
 /** Made-up data for a version of the home screen. */
-export function V2Data({ children }: { children: ReactNode }) {
+export function HomeData({ children }: { children: ReactNode }) {
 	const [answers] = useState(() => ({
 		...pretendApplying({
 			already: olderApplications,
@@ -44,9 +44,9 @@ export function V2Data({ children }: { children: ReactNode }) {
 }
 
 /** The app around a version of the home screen: the sidebar, and made-up data. */
-export function V2Shell({ children }: { children: ReactNode }) {
+export function HomeShell({ children }: { children: ReactNode }) {
 	return (
-		<V2Data>
+		<HomeData>
 			<SidebarProvider>
 				<AppSidebar
 					logo={<TsentaLogo className="h-11 self-start" />}
@@ -69,6 +69,6 @@ export function V2Shell({ children }: { children: ReactNode }) {
 				/>
 				<SidebarInset className="bg-surface-1">{children}</SidebarInset>
 			</SidebarProvider>
-		</V2Data>
+		</HomeData>
 	);
 }

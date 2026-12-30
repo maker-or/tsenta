@@ -36,9 +36,9 @@ import {
 	type Filters,
 	picksFor,
 	useJobFilters,
-} from "@/v2/job-filters";
-import { LISTED_JOBS, type ListedJob } from "@/v2/jobs";
-import { useSuggestions } from "@/v2/suggestions";
+} from "@/showcase/home-versions/job-filters";
+import { LISTED_JOBS, type ListedJob } from "@/showcase/home-versions/jobs";
+import { useSuggestions } from "@/showcase/home-versions/suggestions";
 
 const FONTS =
 	"https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400..700&family=Newsreader:opsz,wght@6..72,400..500&display=swap";

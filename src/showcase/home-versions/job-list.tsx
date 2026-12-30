@@ -16,7 +16,7 @@ import {
 import { type Applications, canApply } from "@/components/use-applications";
 import { typeClass, useSizeContext } from "@/lib/size-context";
 import { cn } from "@/lib/utils";
-import { SHOW_PASS_ON_TOUCH } from "@/v2/match-cards";
+import { SHOW_PASS_ON_TOUCH } from "@/showcase/home-versions/match-cards";
 
 /** How many show at first, and how many more each time they ask. */
 const SHOWN = 4;
