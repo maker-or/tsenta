@@ -12,8 +12,8 @@ import { LevelIcon, PlaceIcon } from "@/lib/icons-keyline";
 import { cn } from "@/lib/utils";
 import type { ListedJob } from "@/v2/jobs";
 
-const ANY = "any";
-const EVERYTHING = {
+export const ANY = "any";
+export const EVERYTHING = {
 	text: "",
 	place: ANY,
 	level: ANY,
@@ -54,6 +54,44 @@ const among = (values: (string | null)[]) =>
 		(value) => [value, value] as const,
 	);
 
+/** What can be picked for each filter. */
+export const picksFor = (
+	jobs: ListedJob[],
+): [Pick, string, (readonly [string, string])[]][] => [
+	[
+		"place",
+		"Any place",
+		// Remote is a workplace, not a place.
+		among(jobs.map(({ location }) => location)).filter(
+			([place]) => !place.startsWith("Remote"),
+		),
+	],
+	["level", "Any level", among(jobs.map(({ level }) => level))],
+	[
+		"workplace",
+		"Any workplace",
+		among(jobs.map(({ workplaceType }) => workplaceType)),
+	],
+	[
+		"pay",
+		"Any pay",
+		[
+			["100000", "$100k or more"],
+			["150000", "$150k or more"],
+			["175000", "$175k or more"],
+		],
+	],
+	[
+		"posted",
+		"Any time",
+		[
+			["1", "Past 24 hours"],
+			["3", "Past 3 days"],
+			["7", "Past week"],
+		],
+	],
+];
+
 /** Search, and what narrows it down. */
 export function JobFilters({
 	jobs,
@@ -68,40 +106,7 @@ export function JobFilters({
 	const CloseIcon = icons.x;
 	const FilterIcon = icons["sliders-horizontal"];
 	const [open, setOpen] = useState(false);
-	const picks: [Pick, string, (readonly [string, string])[]][] = [
-		[
-			"place",
-			"Any place",
-			// Remote is a workplace, not a place.
-			among(jobs.map(({ location }) => location)).filter(
-				([place]) => !place.startsWith("Remote"),
-			),
-		],
-		["level", "Any level", among(jobs.map(({ level }) => level))],
-		[
-			"workplace",
-			"Any workplace",
-			among(jobs.map(({ workplaceType }) => workplaceType)),
-		],
-		[
-			"pay",
-			"Any pay",
-			[
-				["100000", "$100k or more"],
-				["150000", "$150k or more"],
-				["175000", "$175k or more"],
-			],
-		],
-		[
-			"posted",
-			"Any time",
-			[
-				["1", "Past 24 hours"],
-				["3", "Past 3 days"],
-				["7", "Past week"],
-			],
-		],
-	];
+	const picks = picksFor(jobs);
 	const pictures: Record<Pick, IconComponent> = {
 		place: PlaceIcon,
 		level: LevelIcon,

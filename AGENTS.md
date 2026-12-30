@@ -229,7 +229,7 @@ handle with an error instead of ignoring it.
 
 ### The second try at the home screen
 
-`/v2` shows two versions of the home screen on the same canvas as the components page,
+`/v2` shows three versions of the home screen on the same canvas as the components page,
 without the state panel. The user comes up with the versions: don't design them unasked.
 Made-up data only, no sign-in, and nothing in the app links to it.
 
@@ -240,8 +240,11 @@ Made-up data only, no sign-in, and nothing in the app links to it.
   open job covers it. That panel is never empty: it suggests
   what the person could say first (`suggestions.ts`), without a message from Mochi. B is still the app's own `Home`. Change a version there, never in `home.tsx`: the app at `/`
   stays as it is.
-- `src/v2/shell.tsx` has the sidebar and the data around them, and `/v2?screen=a` or `b`
+- `src/v2/shell.tsx` has the sidebar and the data around them, and `/v2?screen=a`, `b` or `c`
   opens one alone.
+- C (`version-c.tsx`) is close to the design Tsenta shipped, tidied up, and not in our
+  design system: its own font, colors, corners and sidebar, set from its `LOOK` without
+  changing a component. Only an exploration for a desktop: it doesn't go to `main`.
 - A has one clear action, Apply to 3. The user found it crowded with a button for everything:
   a job there has no Apply or Pass of its own (press it to open it, × passes), and the
   filters stay behind one filter icon in the search bar, and show with icons and text

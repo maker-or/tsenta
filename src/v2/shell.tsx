@@ -11,8 +11,8 @@ import { jobs, olderApplications } from "@/showcase/samples";
 import { monthsOf } from "@/showcase/top-lines";
 import { LISTED_JOBS } from "@/v2/jobs";
 
-/** The app around a version of the home screen: the sidebar, and made-up data. */
-export function V2Shell({ children }: { children: ReactNode }) {
+/** Made-up data for a version of the home screen. */
+export function V2Data({ children }: { children: ReactNode }) {
 	const [answers] = useState(() => ({
 		...pretendApplying({
 			already: olderApplications,
@@ -38,6 +38,15 @@ export function V2Shell({ children }: { children: ReactNode }) {
 				},
 			}}
 		>
+			{children}
+		</PretendBackend>
+	);
+}
+
+/** The app around a version of the home screen: the sidebar, and made-up data. */
+export function V2Shell({ children }: { children: ReactNode }) {
+	return (
+		<V2Data>
 			<SidebarProvider>
 				<AppSidebar
 					logo={<TsentaLogo className="h-11 self-start" />}
@@ -60,6 +69,6 @@ export function V2Shell({ children }: { children: ReactNode }) {
 				/>
 				<SidebarInset className="bg-surface-1">{children}</SidebarInset>
 			</SidebarProvider>
-		</PretendBackend>
+		</V2Data>
 	);
 }
