@@ -244,7 +244,7 @@ Made-up data only, no sign-in, and nothing in the app links to it.
   opens one alone.
 - C (`version-c.tsx`) is close to the design Tsenta shipped, tidied up, and not in our
   design system: its own font, colors, corners and sidebar, set from its `LOOK` without
-  changing a component. Only an exploration for a desktop: it doesn't go to `main`.
+  changing a component. Only an exploration for a desktop.
 - A has one clear action, Apply to 3. The user found it crowded with a button for everything:
   a job there has no Apply or Pass of its own (press it to open it, × passes), and the
   filters stay behind one filter icon in the search bar, and show with icons and text
