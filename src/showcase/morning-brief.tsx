@@ -138,7 +138,7 @@ const SEARCH = {
 	],
 	partial: false,
 };
-const FULL: BriefContent = {
+export const FULL: BriefContent = {
 	prepare: [
 		{
 			kind: "interview",

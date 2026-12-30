@@ -43,10 +43,13 @@ function canScroll(from: EventTarget | null, until: Element) {
 export function Canvas({
 	focused,
 	onFocus,
+	panel = PANEL,
 	children,
 }: {
 	focused: string | null;
 	onFocus: (id: string | null) => void;
+	/** Room kept free on the right of the selected one. */
+	panel?: number;
 	children: ReactNode;
 }) {
 	const icons = useIcons();
@@ -76,7 +79,7 @@ export function Canvas({
 				: world.current;
 			if (!area || !box) return;
 			const width =
-				area.clientWidth - (id && area.clientWidth >= 768 ? PANEL : 0);
+				area.clientWidth - (id && area.clientWidth >= 768 ? panel : 0);
 			const height = area.clientHeight;
 			const margin = Math.min(MARGIN, width * 0.05);
 			const wide = (width - margin * 2) / box.offsetWidth;
@@ -99,7 +102,7 @@ export function Canvas({
 				else animate(value, place, TRAVEL);
 			}
 		},
-		[reduced, scale, x, y],
+		[panel, reduced, scale, x, y],
 	);
 
 	const zoomAt = useCallback(

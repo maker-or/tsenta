@@ -30,7 +30,7 @@ const STATES: Record<
 type State = keyof typeof STATES;
 
 /** The last 12 months, as the server counts them. */
-function monthsOf(state: State) {
+export function monthsOf(state: State) {
 	const now = new Date();
 	return Array.from({ length: 12 }, (_, index) => {
 		const month = new Date(

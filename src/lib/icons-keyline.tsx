@@ -75,6 +75,8 @@ import { Minimize as MinimizeIcon } from "@/components/icons/duotone/minimize";
 import { GripVertical as GripVerticalIcon } from "@/components/icons/duotone/grip-vertical";
 import { Tag as TagIcon } from "@/components/icons/duotone/tag";
 import { Filter as FilterIcon } from "@/components/icons/duotone/filter";
+import { MapPin as MapPinDrawing } from "@/components/icons/duotone/map-pin";
+import { SignalHigh as SignalHighDrawing } from "@/components/icons/duotone/signal-high";
 import type { IconComponent, IconName } from "@/lib/icon-context";
 
 type Drawing = ComponentType<SVGProps<SVGSVGElement> & { size?: number | string }>;
@@ -93,6 +95,8 @@ function keyline(Drawing: Drawing): IconComponent {
 /** Fluid has no slot for these, so they are imported by name. */
 export const LinkedInIcon = keyline(LinkedInDrawing);
 export const SwapIcon = keyline(SwapDrawing);
+export const PlaceIcon = keyline(MapPinDrawing);
+export const LevelIcon = keyline(SignalHighDrawing);
 
 export const keylineIcons: Record<
 	Exclude<IconName, "rectangle-horizontal">,
